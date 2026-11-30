@@ -42,10 +42,11 @@ const experiments = (data ?? []) as LabRow[];
         <h2>{x.name}</h2>
         {x.tagline && <p class="tagline">{x.tagline}</p>}
         {x.story && <div class="story log-body" set:html={renderMarkdown(x.story)} />}
+        {/* both links leave the site: accent + ↗︎ (with U+FE0E), per the link convention */}
         <p class="meta">
-          <a href={x.url}>[ open &rarr; ]</a>
-          {x.source_url && <> &nbsp;<a href={x.source_url}>source</a></>}
-          &nbsp;· {x.made.slice(0, 7)}
+          <a class="out" href={x.url}>open &#x2197;&#xFE0E;</a>
+          {x.source_url && <><span class="sep" aria-hidden="true">&middot;</span><a class="out" href={x.source_url}>source &#x2197;&#xFE0E;</a></>}
+          <span class="sep" aria-hidden="true">&middot;</span>{x.made.slice(0, 7)}
         </p>
       </article>
       {i < experiments.length - 1 && <div class="ascii-rule"></div>}
@@ -60,6 +61,16 @@ const experiments = (data ?? []) as LabRow[];
   .experiment h2 {
     font-size: var(--text-lg);
     margin-bottom: 0.15em;
+  }
+  .out {
+    color: var(--accent);
+  }
+  .out:hover,
+  .out:focus-visible {
+    text-decoration-color: currentColor;
+  }
+  .sep {
+    margin-inline: 0.5em;
   }
   .tagline {
     color: var(--fg-dim);

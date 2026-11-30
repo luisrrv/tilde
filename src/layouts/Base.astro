@@ -22,6 +22,15 @@ const ogImageUrl = new URL('/og-image.png', Astro.site).href;
 // one of the three client-JS pieces the site budgets for (§3).
 const buildDate = new Date().toISOString().slice(0, 10);
 
+// Which nav section this page belongs to: "page" on the section's own
+// index, "true" on anything under it (a single log entry, say).
+const path = Astro.url.pathname;
+function navCurrent(href: string) {
+  if (path === href) return 'page';
+  if (path.startsWith(href)) return 'true';
+  return undefined;
+}
+
 // Slugs for the terminal's `random` command (§7). Best-effort: this
 // runs on every page build, and a hiccup here shouldn't fail the whole
 // site — the command just has nothing to offer that day.
@@ -41,6 +50,10 @@ try {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+
+    {/* one light theme by design (blueprint §3): ask Dark Reader not to
+        repaint it into mud */}
+    <meta name="darkreader-lock" />
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="canonical" href={canonicalUrl} />
@@ -70,9 +83,9 @@ try {
       <header class="site-header measure">
         <a href="/" class="wordmark" aria-label="home">~</a>
         <nav>
-          <a href="/log/">log</a>
-          <a href="/now/">now</a>
-          <a href="/lab/">lab</a>
+          <a href="/log/" aria-current={navCurrent('/log/')}>log</a>
+          <a href="/now/" aria-current={navCurrent('/now/')}>now</a>
+          <a href="/lab/" aria-current={navCurrent('/lab/')}>lab</a>
         </nav>
         <button
           type="button"
@@ -85,7 +98,7 @@ try {
         </button>
       </header>
 
-      <main class="measure">
+      <main class="measure" tabindex="-1">
         <slot />
       </main>
 
@@ -165,6 +178,26 @@ try {
     font-size: var(--text-sm);
   }
 
+  /* bigger tap targets (~31px tall) with no layout change: the
+     negative margin cancels the padding, so the header (and the footer
+     that mirrors it) keeps its exact height */
+  .site-header nav a {
+    padding-block: 0.3rem;
+    margin-block: -0.3rem;
+  }
+
+  /* you are here: accent, no underline -- quiet, like a highlighted
+     entry in a terminal menu */
+  .site-header nav a[aria-current] {
+    color: var(--accent);
+    text-decoration: none;
+  }
+
+  /* focused only to receive scroll keys (see the script), never via Tab */
+  main:focus {
+    outline: none;
+  }
+
   .help-tap {
     font: inherit;
     font-size: var(--text-sm);
@@ -172,7 +205,8 @@ try {
     background: none;
     border: none;
     cursor: pointer;
-    padding: 0;
+    padding: 0.3rem 0; /* tap target, cancelled by the margin as on nav */
+    margin-block: -0.3rem;
   }
 
   .help-tap:hover,
@@ -315,6 +349,25 @@ try {
     markSeen(GREETING_SEEN_KEY);
   }
 
+  // ---- keyboard scrolling ----
+  // Above 600px only <main> scrolls (the window is locked to the
+  // viewport), so Space/PageDown/arrows aimed at <body> would do
+  // nothing until you clicked inside it. Hand those keys to <main>.
+  // Same for a focused header link or [ ? ] (the header can't scroll
+  // either) -- except Space, which has to keep pressing the button.
+  const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+  const mainEl = document.querySelector<HTMLElement>('main');
+  const headerEl = document.querySelector<HTMLElement>('.site-header');
+  document.addEventListener('keydown', (e) => {
+    if (!mainEl || !SCROLL_KEYS.has(e.key)) return;
+    if (overlay && !overlay.hidden) return; // don't pull focus out of an open terminal
+    const active = document.activeElement;
+    const fromBody = active === document.body;
+    const fromHeader = e.key !== ' ' && !!headerEl?.contains(active);
+    if (!fromBody && !fromHeader) return;
+    mainEl.focus({ preventScroll: true });
+  });
+
   // ---- terminal overlay ----
   const overlay = document.getElementById('terminal-overlay');
   const toggle = document.getElementById('terminal-toggle');
@@ -330,7 +383,8 @@ try {
     logSlugs = [];
   }
 
-  const COMMANDS = ['help', 'log', 'now', 'stuff', 'lab', 'work', 'random', 'clear'];
+  // `stuff` still answers when typed, it just isn't advertised until it exists
+  const COMMANDS = ['help', 'log', 'now', 'lab', 'work', 'random', 'clear', 'exit'];
 
   function isTyping(target: EventTarget | null) {
     const el = target as HTMLElement | null;
@@ -349,10 +403,16 @@ try {
     input.focus();
   }
 
-  function closeTerminal() {
+  // From the keyboard (Escape, `exit`), focus goes back to the [ ? ]
+  // that opens the dialog; from a tap outside, it goes where you tapped.
+  function closeTerminal(returnFocus = true) {
     if (!overlay || !input) return;
     overlay.hidden = true;
-    input.blur();
+    if (returnFocus && toggle) {
+      toggle.focus();
+    } else {
+      input.blur();
+    }
   }
 
   document.addEventListener('keydown', (e) => {
@@ -362,6 +422,17 @@ try {
     } else if (e.key === 'Escape' && overlay && !overlay.hidden) {
       closeTerminal();
     }
+  });
+
+  // pressing anywhere outside the terminal closes it -- phones have no
+  // Escape. pointerdown, not click: iOS Safari doesn't send clicks from
+  // plain text up to document, and a text selection that starts inside
+  // the box and ends outside would otherwise close it.
+  document.addEventListener('pointerdown', (e) => {
+    if (!overlay || overlay.hidden) return;
+    const target = e.target as Node;
+    if (overlay.querySelector('.terminal-box')?.contains(target) || toggle?.contains(target)) return;
+    closeTerminal(false);
   });
 
   toggle?.addEventListener('click', () => {
@@ -408,6 +479,9 @@ try {
         }
         break;
       case 'clear':
+        print('');
+        break;
+      case 'exit':
         closeTerminal();
         break;
       default:

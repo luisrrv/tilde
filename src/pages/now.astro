@@ -51,8 +51,7 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', {
         <dt>{field.key}</dt>
         <dd>{field.value}</dd>
         <p class="meta now-updated">
-          last updated:
-          <time datetime={field.updated_at}>{dateFormatter.format(new Date(field.updated_at))}</time>
+          last updated:{' '}<time datetime={field.updated_at}>{dateFormatter.format(new Date(field.updated_at))}</time>
         </p>
       </div>
     ))}

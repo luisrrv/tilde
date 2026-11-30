@@ -180,6 +180,45 @@ a:focus-visible {
   -webkit-box-decoration-break: clone;
 }
 
+/* click-to-reveal: the browser's heavy ▶ swapped for a small accent
+   marker hanging in the left margin, so the summary text (wrapped
+   lines included) and the revealed text below it share one left edge */
+.log-body details {
+  margin: 0 0 1em;
+  padding-left: 2ch;
+}
+
+.log-body summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.log-body summary::-webkit-details-marker {
+  display: none;
+}
+
+.log-body summary::before {
+  content: "+";
+  content: "+" / ""; /* decorative: open/closed is already announced */
+  display: inline-block;
+  width: 2ch;
+  margin-left: -2ch;
+  color: var(--accent);
+}
+
+.log-body details[open] > summary {
+  margin-bottom: 0.35em;
+}
+
+.log-body details[open] > summary::before {
+  content: "\2212"; /* − */
+  content: "\2212" / "";
+}
+
+.log-body summary:hover {
+  color: var(--accent);
+}
+
 /* a quoted line gets the accent as a left border/margin note, the way
    you'd underline a passage in a physical notebook -- text itself
    stays dim, same treatment as other metadata-ish text on the page */
@@ -195,6 +234,7 @@ a:focus-visible {
 }
 
 a:focus-visible,
+summary:focus-visible,
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
