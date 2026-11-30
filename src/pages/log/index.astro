@@ -44,11 +44,12 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', {
   {entries.map((entry, i) => (
     <>
       <article class="log-entry">
+        {/* the whole header line is the way into the entry's own page:
+            stays grey like other metadata, only the → carries the accent */}
         <p class="meta">
-          <a href={`/log/${entry.slug}/`}>
-            <time datetime={entry.created_at}>{dateFormatter.format(new Date(entry.created_at))}</time>
+          <a class="entry-link" href={`/log/${entry.slug}/`}>
+            <time datetime={entry.created_at}>{dateFormatter.format(new Date(entry.created_at))}</time>{entry.title && <> — {entry.title}</>} <span class="entry-arrow" aria-hidden="true">&rarr;</span>
           </a>
-          {entry.title && <> — {entry.title}</>}
         </p>
         <div class="log-body" set:html={renderMarkdown(entry.body)} />
         {entry.tags.length > 0 && (
@@ -66,6 +67,17 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', {
   }
   .log-body :global(p:last-child) {
     margin-bottom: 0.25em;
+  }
+  .entry-link {
+    color: var(--fg-dim);
+  }
+  .entry-arrow {
+    color: var(--accent);
+  }
+  .entry-link:hover,
+  .entry-link:focus-visible {
+    color: var(--accent);
+    text-decoration-color: currentColor;
   }
   .log-tags {
     margin-top: 0.5em;

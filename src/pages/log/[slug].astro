@@ -11,6 +11,10 @@ interface LogRow {
   created_at: string;
 }
 
+interface Neighbor {
+  slug: string;
+}
+
 // output: 'static' means every dynamic route must be known at build
 // time — no SSR fallback for a slug that doesn't exist (blueprint.md
 // §10). Only published entries get a path, so an unpublished slug is a
@@ -19,23 +23,33 @@ export async function getStaticPaths() {
   const { data, error } = await supabase
     .from('logs')
     .select('slug, title, body, tags, created_at')
-    .eq('published', true);
+    .eq('published', true)
+    .order('created_at', { ascending: false });
 
   if (error) {
     throw new Error(`Failed to fetch logs for getStaticPaths: ${error.message}`);
   }
 
-  return ((data ?? []) as LogRow[]).map((entry) => ({
+  // newest first, same order as /log -- so the neighbours are just the
+  // entries either side of this one, worked out at build time (no JS)
+  const entries = (data ?? []) as LogRow[];
+  return entries.map((entry, i) => ({
     params: { slug: entry.slug },
-    props: { entry },
+    props: {
+      entry,
+      newer: i > 0 ? { slug: entries[i - 1].slug } : null,
+      older: i < entries.length - 1 ? { slug: entries[i + 1].slug } : null,
+    },
   }));
 }
 
 interface Props {
   entry: LogRow;
+  newer: Neighbor | null;
+  older: Neighbor | null;
 }
 
-const { entry } = Astro.props;
+const { entry, newer, older } = Astro.props;
 
 const dateFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Tokyo',
@@ -61,4 +75,29 @@ const description = entry.body.slice(0, 140);
       <p class="meta">{entry.tags.map((t) => `#${t}`).join(' ')}</p>
     )}
   </article>
+
+  {(older || newer) && (
+    <>
+      <div class="ascii-rule"></div>
+      <nav class="pager meta" aria-label="more log entries">
+        {older ? <a class="pager-link" href={`/log/${older.slug}/`} rel="prev">&larr; older</a> : <span />}
+        {newer && <a class="pager-link" href={`/log/${newer.slug}/`} rel="next">newer &rarr;</a>}
+      </nav>
+    </>
+  )}
 </Base>
+
+<style>
+  /* older on the left, newer on the right */
+  .pager {
+    display: flex;
+    justify-content: space-between;
+  }
+  .pager-link {
+    color: var(--accent);
+  }
+  .pager-link:hover,
+  .pager-link:focus-visible {
+    text-decoration-color: currentColor;
+  }
+</style>
