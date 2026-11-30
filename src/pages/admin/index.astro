@@ -85,25 +85,26 @@ import Base from '../../layouts/Base.astro';
 
     <div id="tab-now" hidden>
       <h2>currently</h2>
+      <p class="meta">empty fields and fields untouched for 8 weeks don't show on /now.</p>
       <form id="now-form">
         <label class="field">
-          <span class="field-label">status</span>
+          <span class="field-label">status<span class="now-age" data-age-for="status"></span></span>
           <input type="text" data-key="status" autocomplete="off" />
         </label>
         <label class="field">
-          <span class="field-label">listening</span>
+          <span class="field-label">listening<span class="now-age" data-age-for="listening"></span></span>
           <input type="text" data-key="listening" autocomplete="off" />
         </label>
         <label class="field">
-          <span class="field-label">playing</span>
+          <span class="field-label">playing<span class="now-age" data-age-for="playing"></span></span>
           <input type="text" data-key="playing" autocomplete="off" />
         </label>
         <label class="field">
-          <span class="field-label">watching</span>
+          <span class="field-label">watching<span class="now-age" data-age-for="watching"></span></span>
           <input type="text" data-key="watching" autocomplete="off" />
         </label>
         <label class="field">
-          <span class="field-label">learning</span>
+          <span class="field-label">learning<span class="now-age" data-age-for="learning"></span></span>
           <input type="text" data-key="learning" autocomplete="off" />
         </label>
         <div class="button-row">
@@ -605,7 +606,7 @@ import Base from '../../layouts/Base.astro';
     // "now" tab rendered unstyled).
     const { data, error } = await sb
       .from('now')
-      .select('key, value')
+      .select('key, value, updated_at')
       .order('sort_order', { ascending: true })
       .order('key', { ascending: true });
 
@@ -620,7 +621,25 @@ import Base from '../../layouts/Base.astro';
       nowBaseline[row.key] = row.value;
       const input = nowForm.querySelector<HTMLInputElement>(`input[data-key="${row.key}"]`);
       if (input) input.value = row.value;
+      showNowAge(row.key, row.value, new Date(row.updated_at));
     }
+  }
+
+  // Each field's age next to its label, worded like /now ("2w ago"), plus
+  // whether /now is hiding it -- so a field about to vanish is visible here.
+  const EIGHT_WEEKS_MS = 8 * 7 * 24 * 60 * 60 * 1000;
+  function showNowAge(key: string, value: string, updated: Date) {
+    const ageEl = nowForm.querySelector<HTMLElement>(`[data-age-for="${key}"]`);
+    if (!ageEl) return;
+    const ms = Date.now() - updated.getTime();
+    const days = Math.floor(ms / (24 * 60 * 60 * 1000));
+    const weeks = Math.floor(days / 7);
+    const age = days <= 0 ? 'today' : days < 7 ? `${days}d ago` : `${weeks}w ago`;
+    let text = ` \u00b7 ${age}`;
+    if (!value) text = ' \u00b7 empty, not on /now';
+    else if (ms > EIGHT_WEEKS_MS) text += ', hidden on /now';
+    ageEl.textContent = text;
+    ageEl.classList.toggle('now-age-hidden', !value || ms > EIGHT_WEEKS_MS);
   }
 
   nowForm.addEventListener('submit', async (e) => {
@@ -654,6 +673,7 @@ import Base from '../../layouts/Base.astro';
           .eq('key', key);
         if (error) throw error;
         nowBaseline[key] = input.value;
+        showNowAge(key, input.value, new Date());
       }
       nowMessage.textContent = `updated ${changed.length} field(s).`;
     } catch (err: any) {
@@ -1121,6 +1141,16 @@ import Base from '../../layouts/Base.astro';
   }
   button:hover {
     border-color: var(--accent);
+    color: var(--accent);
+  }
+  /* on touch screens every button is at least 44px tall, for thumbs */
+  @media (pointer: coarse) {
+    button,
+    .plain-list :global(.log-list-item) {
+      min-height: 2.75rem;
+    }
+  }
+  .now-age-hidden {
     color: var(--accent);
   }
   /* while a save is running */
