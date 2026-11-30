@@ -26,6 +26,18 @@ if (error) {
 }
 
 const experiments = (data ?? []) as LabRow[];
+
+// An in-page anchor per experiment (/lab/#keymash), made from its name
+// so there's no slug column to keep in sync. Renaming an entry changes
+// its anchor; a repeated name gets -2, -3...
+const seen = new Map<string, number>();
+const anchors = experiments.map((x) => {
+  const base =
+    x.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'experiment';
+  const n = (seen.get(base) ?? 0) + 1;
+  seen.set(base, n);
+  return n === 1 ? base : `${base}-${n}`;
+});
 ---
 
 <Base title="lab — ~luis" description="Small experiments, toys and playful code.">
@@ -38,15 +50,16 @@ const experiments = (data ?? []) as LabRow[];
 
   {experiments.map((x, i) => (
     <>
-      <article class="experiment">
-        <h2>{x.name}</h2>
+      <article class="experiment" id={anchors[i]}>
+        {/* the name is the way to the experiment itself (it lives off-site):
+            ink like the rest of the heading, only the ↗︎ carries the accent */}
+        <h2><a href={x.url}>{x.name} <span class="out-arrow" aria-hidden="true">&#x2197;&#xFE0E;</span></a></h2>
         {x.tagline && <p class="tagline">{x.tagline}</p>}
         {x.story && <div class="story log-body" set:html={renderMarkdown(x.story)} />}
-        {/* both links leave the site: accent + ↗︎ (with U+FE0E), per the link convention */}
         <p class="meta">
-          <a class="out" href={x.url}>open &#x2197;&#xFE0E;</a>
-          {x.source_url && <><span class="sep" aria-hidden="true">&middot;</span><a class="out" href={x.source_url}>source &#x2197;&#xFE0E;</a></>}
-          <span class="sep" aria-hidden="true">&middot;</span>{x.made.slice(0, 7)}
+          {x.source_url && <><a class="out" href={x.source_url}>source &#x2197;&#xFE0E;</a><span class="sep" aria-hidden="true">&middot;</span></>}
+          {x.made.slice(0, 7)}
+          <span class="sep" aria-hidden="true">&middot;</span><a class="anchor-link" href={`#${anchors[i]}`} aria-label={`link to ${x.name}`}>#</a>
         </p>
       </article>
       {i < experiments.length - 1 && <div class="ascii-rule"></div>}
@@ -57,6 +70,15 @@ const experiments = (data ?? []) as LabRow[];
 <style>
   .experiment {
     margin-bottom: 1.5em;
+    /* below 600px the sticky header sits over the page: keep a jumped-to
+       entry's name clear of it */
+    scroll-margin-top: 5rem;
+  }
+  .out-arrow {
+    color: var(--accent);
+  }
+  .anchor-link {
+    color: var(--fg-dim);
   }
   .experiment h2 {
     font-size: var(--text-lg);
