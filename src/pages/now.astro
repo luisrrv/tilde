@@ -40,6 +40,9 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', {
 
 <Base title="now — ~luis" description="What I'm currently up to.">
   <h1>now</h1>
+  <p class="meta">what i'm up to, roughly.</p>
+
+  <div class="ascii-rule"></div>
 
   <p class="meta" id="now-empty" style={fields.length === 0 ? '' : 'display:none;'}>
     nothing current to report right now.
@@ -48,11 +51,16 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', {
   <dl class="now-list" id="now-list">
     {fields.map((field) => (
       <div class="now-field" data-updated={field.updated_at}>
-        <dt>{field.key}</dt>
+        {/* the date rides on the label line, so the value is the only dark
+            text in a field (and the <dl> only holds <dt>/<dd>). The script
+            below swaps the text for "2w ago"; the title keeps the real date */}
+        <dt>
+          {field.key}<span class="sep" aria-hidden="true">&middot;</span><time
+            datetime={field.updated_at}
+            title={dateFormatter.format(new Date(field.updated_at))}
+          >{dateFormatter.format(new Date(field.updated_at))}</time>
+        </dt>
         <dd>{field.value}</dd>
-        <p class="meta now-updated">
-          last updated:{' '}<time datetime={field.updated_at}>{dateFormatter.format(new Date(field.updated_at))}</time>
-        </p>
       </div>
     ))}
   </dl>
@@ -121,7 +129,7 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', {
     margin: 0.15em 0 0.25em;
     font-size: var(--text-base);
   }
-  .now-updated {
-    margin: 0;
+  .sep {
+    margin-inline: 0.5em;
   }
 </style>
