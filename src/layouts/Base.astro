@@ -1,6 +1,6 @@
 ---
 import '../styles/global.css';
-import { supabase } from '../lib/supabase';
+import { getRandomPaths } from '../lib/random-paths';
 
 interface Props {
   title: string;
@@ -31,16 +31,8 @@ function navCurrent(href: string) {
   return undefined;
 }
 
-// Slugs for the terminal's `random` command (§7). Best-effort: this
-// runs on every page build, and a hiccup here shouldn't fail the whole
-// site — the command just has nothing to offer that day.
-let logSlugs: string[] = [];
-try {
-  const { data } = await supabase.from('logs').select('slug').eq('published', true);
-  logSlugs = (data ?? []).map((row) => row.slug as string);
-} catch {
-  logSlugs = [];
-}
+// Places the terminal's `random` command can land (fetched once per build).
+const randomPaths = await getRandomPaths();
 ---
 
 <!doctype html>
@@ -107,7 +99,7 @@ try {
       </footer>
     </div>
 
-    <div id="terminal-overlay" class="terminal-overlay" hidden data-log-slugs={JSON.stringify(logSlugs)}>
+    <div id="terminal-overlay" class="terminal-overlay" hidden data-random-paths={JSON.stringify(randomPaths)}>
       <div class="terminal-box" role="dialog" aria-label="terminal">
         <p class="terminal-hint" id="terminal-greeting"></p>
         <p class="terminal-hint">type `help`.</p>
@@ -219,7 +211,8 @@ try {
     inset: auto 0 0 0;
     display: flex;
     justify-content: center;
-    padding: 1rem;
+    /* same side gap as the window (.page-frame's 24px), so the two line up */
+    padding: 1rem 12px;
     pointer-events: none;
     z-index: 50;
   }
@@ -232,18 +225,25 @@ try {
     pointer-events: auto;
   }
 
+  /* font-size stays at body size here so --measure (64ch) resolves to the
+     same width as the window above; the text inside is set small below */
   .terminal-box {
     width: 100%;
     max-width: var(--measure);
     background: var(--term-bg);
     color: var(--term-fg);
     padding: 0.85rem 1rem;
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
     border: 1px solid var(--term-accent); /* a dark shadow reads as mud
                                                against the already-dark box,
                                                so no shadow here -- the
                                                brightened accent border alone
                                                gives it a crisp, visible edge */
+  }
+
+  .terminal-hint,
+  .terminal-line {
+    font-size: var(--text-sm);
   }
 
   .terminal-hint {
@@ -375,12 +375,11 @@ try {
   const output = document.getElementById('terminal-output');
   const greetingLine = document.getElementById('terminal-greeting');
 
-  const slugsRaw = overlay?.dataset.logSlugs;
-  let logSlugs: string[] = [];
+  let randomPaths: string[] = [];
   try {
-    logSlugs = slugsRaw ? JSON.parse(slugsRaw) : [];
+    randomPaths = JSON.parse(overlay?.dataset.randomPaths ?? '[]');
   } catch {
-    logSlugs = [];
+    randomPaths = [];
   }
 
   // `stuff` still answers when typed, it just isn't advertised until it exists
@@ -400,6 +399,7 @@ try {
     markSeen(TERMINAL_SEEN_KEY);
     if (output) output.textContent = '';
     input.value = '';
+    historyIndex = history.length; // ↑ starts from the last command again
     input.focus();
   }
 
@@ -443,13 +443,60 @@ try {
     }
   });
 
+  // Shows the command you typed above its output, like a shell would.
+  let lastCommand = '';
   function print(line: string) {
-    if (output) output.textContent = line;
+    if (output) output.textContent = line ? `$ ${lastCommand}\n${line}` : '';
+  }
+
+  // Same-page targets (a lab anchor while on /lab, `cd lab` on /lab)
+  // don't reload, so close the terminal first or it'd sit over the result.
+  function go(href: string) {
+    if (new URL(href, location.href).pathname === location.pathname) closeTerminal(false);
+    window.location.href = href;
+  }
+
+  // ---- hidden commands (§7: undocumented, not listed by `help`) ----
+  const PAGES = ['log', 'now', 'lab'];
+
+  function cd(arg: string) {
+    const target = arg.toLowerCase().replace(/^~\/?/, '').replace(/^\/+|\/+$/g, '');
+    if (!target) return go('/');
+    if (target === '..') return print("you can't go higher than ~.");
+    if (PAGES.includes(target)) return go(`/${target}/`);
+    print(`cd: no such directory: ${arg}`);
+  }
+
+  // `cmd` is lowercased for matching; `raw` keeps what was typed, for
+  // anything echoed back (cd's error)
+  function runHidden(cmd: string, raw: string): boolean {
+    const word = cmd.split(/\s+/)[0];
+    switch (word) {
+      case 'status':
+        print("\u25cf online\nthis means nothing.\nthe server is obviously online if you're reading this.");
+        return true;
+      case 'whoami':
+        print("a visitor. that's all i know, by design.");
+        return true;
+      case 'ls':
+        print(PAGES.map((p) => `${p}/`).join('  '));
+        return true;
+      case 'cd':
+        cd(raw.split(/\s+/).slice(1).join(' '));
+        return true;
+      case 'sudo':
+        print('nice try.');
+        return true;
+      default:
+        return false;
+    }
   }
 
   function runCommand(raw: string) {
     const cmd = raw.trim().toLowerCase();
     if (!cmd) return;
+    lastCommand = raw.trim();
+    if (runHidden(cmd, lastCommand)) return;
 
     switch (cmd) {
       case 'help':
@@ -471,11 +518,12 @@ try {
         window.location.href = 'https://lrod.dev';
         break;
       case 'random':
-        if (logSlugs.length === 0) {
-          print('nothing to pick from yet.');
-        } else {
-          const pick = logSlugs[Math.floor(Math.random() * logSlugs.length)];
-          window.location.href = `/log/${pick}/`;
+        {
+          // never "land" on the page you're already on
+          const here = [location.pathname, location.pathname + location.hash];
+          const options = randomPaths.filter((p) => !here.includes(p));
+          if (options.length === 0) print('nothing to pick from yet.');
+          else go(options[Math.floor(Math.random() * options.length)]);
         }
         break;
       case 'clear':
@@ -485,15 +533,32 @@ try {
         closeTerminal();
         break;
       default:
-        print(`command not found: ${cmd}`);
+        print(`command not found: ${lastCommand}. type \`help\`.`);
     }
   }
 
+  // ↑ / ↓ walk back through the commands typed on this page
+  const history: string[] = [];
+  let historyIndex = 0;
+
   input?.addEventListener('keydown', (e) => {
+    // mid-IME composition (Japanese input), Enter and arrows belong to the IME
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') {
       const value = input.value;
       input.value = '';
+      if (value.trim()) history.push(value.trim());
+      historyIndex = history.length;
       runCommand(value);
+    } else if (e.key === 'ArrowUp' && history.length) {
+      e.preventDefault();
+      historyIndex = Math.max(0, historyIndex - 1);
+      input.value = history[historyIndex];
+    } else if (e.key === 'ArrowDown' && history.length) {
+      if (historyIndex === history.length) return; // past the newest: leave what's typed
+      e.preventDefault();
+      historyIndex = Math.min(history.length, historyIndex + 1);
+      input.value = history[historyIndex] ?? '';
     }
   });
 </script>

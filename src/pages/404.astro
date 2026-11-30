@@ -7,9 +7,38 @@ import Base from '../layouts/Base.astro';
 
   <p>this page doesn't exist. it might never have.</p>
 
+  {/* the site as `tree` would print it, with the visitor outside it;
+      the real pages are links, so the joke is also the way back */}
+  {/* box-drawing characters are hidden from screen readers, which would
+      otherwise read each one aloud; the links and "you are here" remain */}
+  <nav aria-label="site map">
+    <pre class="tree"><a href="/">~/</a>
+<span class="branch" aria-hidden="true">├── </span><a href="/log/">log/</a>
+<span class="branch" aria-hidden="true">├── </span><a href="/now/">now/</a>
+<span class="branch" aria-hidden="true">├── </span><a href="/lab/">lab/</a>
+<span class="branch" aria-hidden="true">└── </span>???   <span class="here"><span aria-hidden="true">&larr; </span>you are here</span></pre>
+  </nav>
+
+  <p class="meta">lost? press <code>~</code> (or tap <code>[ ? ]</code>) and try `random`.</p>
+
   <div class="ascii-rule"></div>
 
   <p class="meta">no analytics. no cookies. no record of you having tried.</p>
-
-  <p><a href="/">&larr; back to something that exists</a></p>
 </Base>
+
+<style>
+  .tree {
+    margin: 1.5em 0;
+    font-size: var(--text-base);
+    line-height: var(--leading-body);
+  }
+  .branch {
+    color: var(--fg-dim);
+  }
+  .here {
+    color: var(--accent);
+  }
+  .meta code {
+    color: var(--fg);
+  }
+</style>
