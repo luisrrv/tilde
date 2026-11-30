@@ -18,6 +18,8 @@
   --text-sm:       0.8125rem;   /* metadata, labels, nav, the help hint */
   --text-base:     1rem;        /* body */
   --text-lg:       1.125rem;    /* page heading - not bold, letterspaced */
+  --text-art:      0.6875rem;   /* the terminal's `tokyo` scene: its 45 columns
+                                   must fit a phone */
 
   --leading-body:  1.65;
   --leading-tight: 1.3;

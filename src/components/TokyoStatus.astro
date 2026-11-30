@@ -27,6 +27,11 @@
 
   .status :global(.status-glyph) {
     color: var(--accent);
+    cursor: pointer;
+    /* a bigger tap area for a one-character target, cancelled by the
+       margin so nothing moves */
+    padding: 0.4em;
+    margin: -0.4em;
   }
 
   .status :global(.status-time) {
@@ -61,7 +66,7 @@
 </style>
 
 <script>
-  import { tokyoStatus, type TokyoStatus } from '../lib/tokyo-status';
+  import { tokyoStatus, glyphJokes, type TokyoStatus } from '../lib/tokyo-status';
 
   const GREETING_HOLD_MS = 1300; // greeting cursor blinks this long before handing off
   const HANDOFF_PAUSE_MS = 450;  // cursor sits at the start of the status line
@@ -152,7 +157,10 @@
           paint(visual, segs, step, true);
           if (step >= total) {
             settled = true;
-            window.setTimeout(() => paint(visual, segmentsFor(current()), Infinity, false), END_BLINK_MS);
+            // (unless the glyph was tapped meanwhile: leave the joke up)
+            window.setTimeout(() => {
+              if (jokeIndex === -1) paint(visual, segmentsFor(current()), Infinity, false);
+            }, END_BLINK_MS);
             return;
           }
           window.setTimeout(typeNext, step < SLOW_STEPS ? TYPE_SLOW_MS : TYPE_FAST_MS);
@@ -161,8 +169,27 @@
       }, GREETING_HOLD_MS);
     }
 
+    // Easter egg: tapping the glyph swaps the line for a dry joke, the next
+    // tap the next one, and after the last one it's back to the time.
+    // Pointer-only and visual-only on purpose: it's decoration, and the
+    // screen-reader sentence stays the real status.
+    let jokeIndex = -1;
+    visual.addEventListener('click', (e) => {
+      if (!settled || !(e.target as HTMLElement).closest('.status-glyph')) return;
+      const s = current();
+      const jokes = glyphJokes(s);
+      jokeIndex += 1;
+      if (jokeIndex >= jokes.length) {
+        jokeIndex = -1;
+        showFull();
+        return;
+      }
+      paint(visual, [{ text: s.glyph, cls: 'status-glyph', atomic: true }, { text: `  ${jokes[jokeIndex]}` }], Infinity, false);
+    });
+
     // keep it current without retyping: every 30s, and when the tab comes back
-    const refresh = () => { if (settled) showFull(); };
+    // (a joke on screen stays until it's tapped away)
+    const refresh = () => { if (settled && jokeIndex === -1) showFull(); };
     window.setInterval(refresh, REFRESH_MS);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') refresh();

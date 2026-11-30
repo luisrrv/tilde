@@ -60,11 +60,6 @@ const randomPaths = await getRandomPaths();
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImageUrl} />
-
-    {/*
-      /sitemap.html (blueprint §4/§5) is a small remaining piece of
-      site metadata, not yet built.
-    */}
   </head>
   <!--
     you're either reading the source or the console, so: hi.
@@ -301,6 +296,33 @@ const randomPaths = await getRandomPaths();
   .terminal-output:empty {
     display: none;
   }
+
+  /* the `tokyo` scene: small, tight-leaded type so 45 columns fit a phone
+     and the rows touch; never wrapped (a wrapped row breaks the drawing),
+     and the output may grow taller than usual so it doesn't scroll */
+  .terminal-output.has-scene {
+    max-height: 75vh;
+  }
+
+  .terminal-output :global(.scene) {
+    display: block;
+    margin: 0.35em 0 0.6em;
+    font-size: var(--text-art);
+    line-height: 1.12;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  .terminal-output :global(.scene-lit),
+  .terminal-output :global(.scene-sky) {
+    color: var(--term-accent);
+  }
+
+  .terminal-output :global(.scene-unlit),
+  .terminal-output :global(.scene-star),
+  .terminal-output :global(.scene-soft) {
+    color: var(--term-dim);
+  }
 </style>
 
 <script>
@@ -314,6 +336,7 @@ const randomPaths = await getRandomPaths();
   // Two independent flags, not one shared one: visiting the homepage
   // and opening the terminal for the first time are separate personal
   // milestones, and using up one shouldn't use up the other.
+
   const GREETING_SEEN_KEY = 'tilde:seen-greeting';
   const TERMINAL_SEEN_KEY = 'tilde:seen-terminal';
 
@@ -446,7 +469,44 @@ const randomPaths = await getRandomPaths();
   // Shows the command you typed above its output, like a shell would.
   let lastCommand = '';
   function print(line: string) {
-    if (output) output.textContent = line ? `$ ${lastCommand}\n${line}` : '';
+    if (!output) return;
+    output.classList.remove('has-scene');
+    output.textContent = line ? `$ ${lastCommand}\n${line}` : '';
+  }
+
+  // `tokyo`: the city scene (built as spans so lit windows, the sun/moon
+  // and stars can be colored), then the live status line under it.
+  // Loaded only when someone types it, so other visits don't carry it.
+  // The drawing and glyph are hidden from screen readers (the output is a
+  // live region): they hear the command and the status sentence.
+  async function printScene() {
+    if (!output) return;
+    const [{ tokyoScene }, { tokyoStatus }] = await Promise.all([
+      import('../lib/tokyo-scene'),
+      import('../lib/tokyo-status'),
+    ]);
+    const scene = document.createElement('span');
+    scene.className = 'scene';
+    scene.setAttribute('aria-hidden', 'true');
+    tokyoScene().forEach((row, i) => {
+      if (i) scene.append('\n');
+      for (const { c, k } of row) {
+        if (!k || k === 'city') {
+          scene.append(c);
+        } else {
+          const span = document.createElement('span');
+          span.className = `scene-${k}`;
+          span.textContent = c;
+          scene.append(span);
+        }
+      }
+    });
+    const s = tokyoStatus();
+    const glyph = document.createElement('span');
+    glyph.setAttribute('aria-hidden', 'true');
+    glyph.textContent = `${s.glyph} `;
+    output.classList.add('has-scene');
+    output.replaceChildren(`$ ${lastCommand}\n`, scene, glyph, s.sentence);
   }
 
   // Same-page targets (a lab anchor while on /lab, `cd lab` on /lab)
@@ -486,6 +546,9 @@ const randomPaths = await getRandomPaths();
         return true;
       case 'sudo':
         print('nice try.');
+        return true;
+      case 'tokyo':
+        printScene();
         return true;
       default:
         return false;

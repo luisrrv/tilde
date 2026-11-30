@@ -52,13 +52,35 @@ const tokyoParts = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 });
 
-export function tokyoStatus(now: Date = new Date()): TokyoStatus {
+// Tapping the homepage glyph swaps the line for one of these, in turn,
+// then back to the time. Day/night ones only show at the matching time.
+export const GLYPH_JOKES = {
+  any: [
+    'this is not a weather service.',
+    'decorative. tapping it changes nothing. except this sentence.',
+    "this means nothing. it's just the time of day, drawn.",
+  ],
+  day: ['the sun is not a button. well. now it is.'],
+  night: ["yes, that's the moon. no, it doesn't do anything else."],
+};
+
+export function glyphJokes(s: TokyoStatus): string[] {
+  return [...GLYPH_JOKES.any, ...(s.glyph === SUN ? GLYPH_JOKES.day : GLYPH_JOKES.night)];
+}
+
+// Tokyo's hour, minute and whether it's the weekend there.
+export function tokyoClock(now: Date = new Date()) {
   const parts = tokyoParts.formatToParts(now);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return {
+    hour: Number(get('hour')) % 24,
+    minute: get('minute').padStart(2, '0'),
+    weekend: get('weekday') === 'Sat' || get('weekday') === 'Sun',
+  };
+}
 
-  const hour = Number(get('hour')) % 24;
-  const minute = get('minute').padStart(2, '0');
-  const weekend = get('weekday') === 'Sat' || get('weekday') === 'Sun';
+export function tokyoStatus(now: Date = new Date()): TokyoStatus {
+  const { hour, minute, weekend } = tokyoClock(now);
 
   const table = weekend ? WEEKEND_CAPTIONS : WEEKDAY_CAPTIONS;
   const caption = (table.find(([until]) => hour < until) ?? table[table.length - 1])[1];
