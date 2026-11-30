@@ -9,9 +9,19 @@
  *   2. Uses the ANON key to confirm that row is invisible via SELECT.
  *   3. Uses the ANON key to attempt an INSERT, and confirms it is
  *      rejected.
- *   4. Uses the SERVICE ROLE key to delete every row it created,
+ *   4. Same three checks for `lab`.
+ *   5. Anon UPDATE / DELETE, on rows anon can actually SEE (an invisible
+ *      row would pass trivially):
+ *        - `logs` and `lab`: a same-value UPDATE of a real published row
+ *          (harmless even if RLS were broken) must affect 0 rows;
+ *        - `now` (anon can read every row): seed a throwaway row, then
+ *          anon UPDATE, DELETE and INSERT must all leave it untouched.
+ *      The throwaway `now` row has an empty value, so /now never shows it.
+ *      No published test rows are ever created: a publish fires the
+ *      rebuild webhook and could put a test row on the live site.
+ *   6. Uses the SERVICE ROLE key to delete every row it created,
  *      regardless of what happened above.
- *   5. Prints a PASS/FAIL summary and exits non-zero on any failure.
+ *   7. Prints a PASS/FAIL summary and exits non-zero on any failure.
  *
  * Usage:
  *   SUPABASE_URL=https://xxxx.supabase.co \
@@ -41,6 +51,8 @@ const TEST_SLUG = `rls-test-${Date.now()}`;
 const ANON_INSERT_SLUG = `rls-test-anon-insert-${Date.now()}`;
 const LAB_TEST_NAME = `rls-test-lab-${Date.now()}`;
 const LAB_ANON_INSERT_NAME = `rls-test-lab-anon-insert-${Date.now()}`;
+const NOW_TEST_KEY = `rls-test-now-${Date.now()}`;
+const NOW_ANON_INSERT_KEY = `rls-test-now-anon-insert-${Date.now()}`;
 
 const rest = (path) => `${SUPABASE_URL}/rest/v1/${path}`;
 
@@ -76,6 +88,96 @@ async function cleanup() {
       headers: headers(SUPABASE_SERVICE_ROLE_KEY),
     }).catch(() => {});
   }
+  for (const key of [NOW_TEST_KEY, NOW_ANON_INSERT_KEY]) {
+    await fetch(rest(`now?key=eq.${encodeURIComponent(key)}`), {
+      method: 'DELETE',
+      headers: headers(SUPABASE_SERVICE_ROLE_KEY),
+    }).catch(() => {});
+  }
+}
+
+// RLS doesn't reject a forbidden UPDATE/DELETE with an error: the
+// statement simply matches 0 rows. So "rejected" here means HTTP error,
+// or success with nothing returned (Prefer: return=representation).
+async function affectedRows(res) {
+  if (!res.ok) return 0;
+  const body = await res.json().catch(() => null);
+  return Array.isArray(body) ? body.length : 0;
+}
+
+// Anon same-value UPDATE of one real published row in `table`. Writes
+// the value it already has, so even a broken policy changes nothing.
+async function checkPublishedUpdate(table, idField, field) {
+  const pick = await fetch(rest(`${table}?select=${idField},${field}&published=eq.true&limit=1`), {
+    headers: headers(SUPABASE_SERVICE_ROLE_KEY),
+  });
+  const rows = await pick.json().catch(() => []);
+  if (!pick.ok || !rows.length) {
+    console.log(`[SKIP] ${table}: anon UPDATE of a published row — no published rows to try`);
+    return;
+  }
+  const row = rows[0];
+  const res = await fetch(rest(`${table}?${idField}=eq.${encodeURIComponent(row[idField])}`), {
+    method: 'PATCH',
+    headers: headers(SUPABASE_ANON_KEY, { Prefer: 'return=representation' }),
+    body: JSON.stringify({ [field]: row[field] }),
+  });
+  const n = await affectedRows(res);
+  report(`${table}: anon UPDATE of a published (visible) row is rejected`, n === 0, `HTTP ${res.status}, ${n} row(s) changed`);
+}
+
+// `now` is fully readable by anon, so writes are tested on a row anon
+// can see: a throwaway one with an empty value (never shown on /now).
+async function checkNow() {
+  const seedRes = await fetch(rest('now'), {
+    method: 'POST',
+    headers: headers(SUPABASE_SERVICE_ROLE_KEY, { Prefer: 'return=representation' }),
+    body: JSON.stringify({ key: NOW_TEST_KEY, value: '', sort_order: 999 }),
+  });
+  report('now: seed throwaway row (service role)', seedRes.ok, `HTTP ${seedRes.status}`);
+  if (!seedRes.ok) {
+    console.error(await seedRes.text());
+    return;
+  }
+
+  const seen = await fetch(rest(`now?key=eq.${encodeURIComponent(NOW_TEST_KEY)}`), {
+    headers: headers(SUPABASE_ANON_KEY),
+  });
+  const seenBody = await seen.json().catch(() => null);
+  report(
+    'now: anon can read the row (so the write checks below mean something)',
+    seen.ok && Array.isArray(seenBody) && seenBody.length === 1,
+    `HTTP ${seen.status}, ${Array.isArray(seenBody) ? seenBody.length : '?'} row(s)`
+  );
+
+  const updateRes = await fetch(rest(`now?key=eq.${encodeURIComponent(NOW_TEST_KEY)}`), {
+    method: 'PATCH',
+    headers: headers(SUPABASE_ANON_KEY, { Prefer: 'return=representation' }),
+    body: JSON.stringify({ value: 'rls test: this update should be rejected' }),
+  });
+  const updated = await affectedRows(updateRes);
+
+  const deleteRes = await fetch(rest(`now?key=eq.${encodeURIComponent(NOW_TEST_KEY)}`), {
+    method: 'DELETE',
+    headers: headers(SUPABASE_ANON_KEY, { Prefer: 'return=representation' }),
+  });
+  const deleted = await affectedRows(deleteRes);
+
+  // the service role's view is the truth: the row must still be there, unchanged
+  const after = await fetch(rest(`now?key=eq.${encodeURIComponent(NOW_TEST_KEY)}`), {
+    headers: headers(SUPABASE_SERVICE_ROLE_KEY),
+  });
+  const afterBody = await after.json().catch(() => []);
+  const row = Array.isArray(afterBody) ? afterBody[0] : undefined;
+  report('now: anon UPDATE is rejected', updated === 0 && row?.value === '', `HTTP ${updateRes.status}, ${updated} row(s) changed`);
+  report('now: anon DELETE is rejected', deleted === 0 && !!row, `HTTP ${deleteRes.status}, ${deleted} row(s) deleted`);
+
+  const insertRes = await fetch(rest('now'), {
+    method: 'POST',
+    headers: headers(SUPABASE_ANON_KEY, { Prefer: 'return=representation' }),
+    body: JSON.stringify({ key: NOW_ANON_INSERT_KEY, value: '', sort_order: 999 }),
+  });
+  report('now: anon INSERT is rejected', !insertRes.ok, `HTTP ${insertRes.status}`);
 }
 
 // Same three checks for `lab`: seed an unpublished row, anon can't see
@@ -167,6 +269,10 @@ async function main() {
   }
 
   await checkLab();
+
+  await checkPublishedUpdate('logs', 'id', 'title');
+  await checkPublishedUpdate('lab', 'id', 'name');
+  await checkNow();
 
   await cleanup();
 
