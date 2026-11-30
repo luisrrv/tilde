@@ -46,11 +46,20 @@ import Base from '../../layouts/Base.astro';
           <span class="meta" id="slug-hint">auto</span>
         </label>
 
-        <label class="field">
-          <span class="field-label">body</span>
-          <textarea id="log-body" rows="8" required></textarea>
+        {/* write / preview: the preview takes the textarea's place, so on a
+            phone it's one tap away and never below the buttons */}
+        <div class="field">
+          <div class="field-head">
+            <label class="field-label" for="log-body">body</label>
+            <span class="mode-toggle" data-mode-for="log">
+              <button type="button" class="mode-btn" data-mode="write" aria-pressed="true">write</button>
+              <button type="button" class="mode-btn" data-mode="preview" aria-pressed="false">preview</button>
+            </span>
+          </div>
+          <textarea id="log-body" rows="8"></textarea>
+          <div id="log-preview" class="preview-box" hidden></div>
           <span class="meta">markdown — single newlines become line breaks</span>
-        </label>
+        </div>
 
         <label class="field">
           <span class="field-label">tags</span>
@@ -58,20 +67,15 @@ import Base from '../../layouts/Base.astro';
           <span class="meta">comma separated, no #</span>
         </label>
 
-        <label class="field field-checkbox">
-          <input type="checkbox" id="log-published" />
-          <span class="field-label">published</span>
-        </label>
-
+        {/* the buttons say what happens: draft -> [save draft] [publish],
+            published -> [save] [unpublish] */}
         <div class="button-row">
-          <button type="submit">save</button>
+          <button type="submit" id="log-save-btn">save draft</button>
+          <button type="button" id="log-publish-btn">publish</button>
           <button type="button" id="log-new-btn">new entry</button>
         </div>
-        <p class="meta" id="log-message"></p>
+        <p class="meta" id="log-message" aria-live="polite"></p>
       </form>
-
-      <h3>preview</h3>
-      <div id="log-preview" class="log-body preview-box"></div>
 
       <div class="ascii-rule"></div>
 
@@ -123,11 +127,18 @@ import Base from '../../layouts/Base.astro';
           <span class="meta">optional — one short line</span>
         </label>
 
-        <label class="field">
-          <span class="field-label">story</span>
+        <div class="field">
+          <div class="field-head">
+            <label class="field-label" for="lab-story">story</label>
+            <span class="mode-toggle" data-mode-for="lab">
+              <button type="button" class="mode-btn" data-mode="write" aria-pressed="true">write</button>
+              <button type="button" class="mode-btn" data-mode="preview" aria-pressed="false">preview</button>
+            </span>
+          </div>
           <textarea id="lab-story" rows="5"></textarea>
-          <span class="meta">optional — markdown, same as logs</span>
-        </label>
+          <div id="lab-preview" class="preview-box" hidden></div>
+          <span class="meta">optional — markdown, same as logs. preview shows the whole entry.</span>
+        </div>
 
         <label class="field">
           <span class="field-label">url</span>
@@ -145,20 +156,13 @@ import Base from '../../layouts/Base.astro';
           <input type="month" id="lab-made" required />
         </label>
 
-        <label class="field field-checkbox">
-          <input type="checkbox" id="lab-published" />
-          <span class="field-label">published</span>
-        </label>
-
         <div class="button-row">
-          <button type="submit">save</button>
+          <button type="submit" id="lab-save-btn">save draft</button>
+          <button type="button" id="lab-publish-btn">publish</button>
           <button type="button" id="lab-new-btn">new entry</button>
         </div>
-        <p class="meta" id="lab-message"></p>
+        <p class="meta" id="lab-message" aria-live="polite"></p>
       </form>
-
-      <h3>story preview</h3>
-      <div id="lab-preview" class="log-body preview-box"></div>
 
       <div class="ascii-rule"></div>
 
@@ -194,7 +198,8 @@ import Base from '../../layouts/Base.astro';
   const slugHint = document.getElementById('slug-hint')!;
   const bodyInput = document.getElementById('log-body') as HTMLTextAreaElement;
   const tagsInput = document.getElementById('log-tags') as HTMLInputElement;
-  const publishedInput = document.getElementById('log-published') as HTMLInputElement;
+  const logSaveBtn = document.getElementById('log-save-btn')!;
+  const logPublishBtn = document.getElementById('log-publish-btn')!;
   const logMessage = document.getElementById('log-message')!;
   const logNewBtn = document.getElementById('log-new-btn')!;
   const logPreview = document.getElementById('log-preview')!;
@@ -212,7 +217,8 @@ import Base from '../../layouts/Base.astro';
   const labUrl = document.getElementById('lab-url') as HTMLInputElement;
   const labSource = document.getElementById('lab-source') as HTMLInputElement;
   const labMade = document.getElementById('lab-made') as HTMLInputElement;
-  const labPublished = document.getElementById('lab-published') as HTMLInputElement;
+  const labSaveBtn = document.getElementById('lab-save-btn')!;
+  const labPublishBtn = document.getElementById('lab-publish-btn')!;
   const labMessage = document.getElementById('lab-message')!;
   const labNewBtn = document.getElementById('lab-new-btn')!;
   const labPreview = document.getElementById('lab-preview')!;
@@ -220,7 +226,9 @@ import Base from '../../layouts/Base.astro';
 
   // ---- state -------------------------------------------------------------
   let editingId: string | null = null;
-  let editingWasPublished = false;
+  let editingWasPublished = false; // the entry's state on the server
+  let editingCreatedAt: string | null = null;
+  let labIsPublished = false;
   let slugTouchedByUser = false;
   let nowBaseline: Record<string, string> = {};
   let labEditingId: string | null = null;
@@ -234,8 +242,8 @@ import Base from '../../layouts/Base.astro';
   const LOG_DRAFT_KEY = 'tilde:admin-draft:log';
   const LAB_DRAFT_KEY = 'tilde:admin-draft:lab';
 
-  interface LogSnapshot { title: string; slug: string; body: string; tags: string; published: boolean }
-  interface LabSnapshot { name: string; tagline: string; story: string; url: string; source: string; made: string; published: boolean }
+  interface LogSnapshot { title: string; slug: string; body: string; tags: string }
+  interface LabSnapshot { name: string; tagline: string; story: string; url: string; source: string; made: string }
 
   // What's stored: the form, which entry it belongs to (null = new), and
   // `base` -- the saved version it started from, to notice when that
@@ -277,13 +285,17 @@ import Base from '../../layouts/Base.astro';
       .replace(/^-+|-+$/g, '');
   }
 
-  function todaySlugBase(): string {
+  function tokyoDate(d: Date): string {
     return new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Tokyo',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-    }).format(new Date());
+    }).format(d);
+  }
+
+  function todaySlugBase(): string {
+    return tokyoDate(new Date());
   }
 
   async function resolveSlug(base: string, excludeId: string | null): Promise<string> {
@@ -307,7 +319,6 @@ import Base from '../../layouts/Base.astro';
       slug: slugInput.value,
       body: bodyInput.value,
       tags: tagsInput.value,
-      published: publishedInput.checked,
     };
   }
 
@@ -333,20 +344,70 @@ import Base from '../../layouts/Base.astro';
     return !dirty || window.confirm('discard unsaved changes?');
   }
 
+  // A status line, optionally ending in a link (to the live page).
+  function say(el: HTMLElement, text: string, href?: string) {
+    el.textContent = text;
+    if (href) {
+      const a = document.createElement('a');
+      a.href = href;
+      a.textContent = `${href} \u2192`;
+      el.append(' ', a);
+    }
+  }
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  // write / preview toggle: the preview replaces the textarea in place
+  function setupModeToggle(name: string, textarea: HTMLTextAreaElement, preview: HTMLElement, render: () => void) {
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(`[data-mode-for="${name}"] .mode-btn`));
+    const show = (mode: string) => {
+      const previewing = mode === 'preview';
+      if (previewing) render();
+      textarea.hidden = previewing;
+      preview.hidden = !previewing;
+      buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    };
+    buttons.forEach((b) => b.addEventListener('click', () => show(b.dataset.mode!)));
+    return show;
+  }
+
   function resetLogForm() {
     editingId = null;
     editingWasPublished = false;
+    editingCreatedAt = null;
     slugTouchedByUser = false;
     logFormHeading.textContent = 'new log';
     logForm.reset();
     slugInput.disabled = false;
     slugHint.textContent = 'auto';
     updatePreview();
+    updateLogButtons();
+    showLogMode('write');
     markLogClean();
   }
 
+  // the entry as /log/<slug>/ will show it: date, title, body, tags
   function updatePreview() {
-    logPreview.innerHTML = bodyInput.value ? renderMarkdown(bodyInput.value) : '';
+    const date = editingCreatedAt ? tokyoDate(new Date(editingCreatedAt)) : todaySlugBase();
+    const tags = tagsInput.value.split(',').map((t) => t.trim()).filter(Boolean);
+    const body = el('div', 'log-body');
+    body.innerHTML = bodyInput.value ? renderMarkdown(bodyInput.value) : '';
+    logPreview.replaceChildren(
+      el('p', 'meta', date),
+      ...(titleInput.value.trim() ? [el('h2', undefined, titleInput.value.trim())] : []),
+      body,
+      ...(tags.length ? [el('p', 'meta', tags.map((t) => `#${t}`).join(' '))] : [])
+    );
+  }
+
+  function updateLogButtons() {
+    logSaveBtn.textContent = editingWasPublished ? 'save' : 'save draft';
+    logPublishBtn.textContent = editingWasPublished ? 'unpublish' : 'publish';
   }
 
   async function refreshLogList() {
@@ -370,7 +431,7 @@ import Base from '../../layouts/Base.astro';
       const label = row.title ? `${row.title} — ${row.slug}` : row.slug;
       btn.textContent = `${row.published ? '●' : '○'} ${label}`;
       btn.addEventListener('click', () => {
-        if (okToDiscard(logIsDirty())) loadEntry(row.id);
+        if (!logBusy && okToDiscard(logIsDirty())) loadEntry(row.id);
       });
       li.appendChild(btn);
       logList.appendChild(li);
@@ -391,6 +452,7 @@ import Base from '../../layouts/Base.astro';
     }
     editingId = data.id;
     editingWasPublished = data.published;
+    editingCreatedAt = data.created_at;
     slugTouchedByUser = true; // never auto-regenerate an existing slug
     logFormHeading.textContent = `editing: ${data.slug}`;
     titleInput.value = data.title ?? '';
@@ -400,9 +462,9 @@ import Base from '../../layouts/Base.astro';
     slugHint.textContent = data.published ? 'locked (published)' : 'manual';
     bodyInput.value = data.body;
     tagsInput.value = (data.tags ?? []).join(', ');
-    publishedInput.checked = data.published;
     logMessage.textContent = '';
     updatePreview();
+    updateLogButtons();
     markLogClean();
     // scrollIntoView, not window.scrollTo: above 600px only <main> scrolls
     logFormHeading.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -410,7 +472,11 @@ import Base from '../../layouts/Base.astro';
   }
 
   // ---- log form wiring -------------------------------------------------------------
-  bodyInput.addEventListener('input', updatePreview);
+  const showLogMode = setupModeToggle('log', bodyInput, logPreview, updatePreview);
+  // title/tags edits show up in an open preview too
+  logForm.addEventListener('input', () => {
+    if (!logPreview.hidden) updatePreview();
+  });
   logForm.addEventListener('input', saveLogDraft);
   logForm.addEventListener('change', saveLogDraft);
 
@@ -428,13 +494,39 @@ import Base from '../../layouts/Base.astro';
     if (okToDiscard(logIsDirty())) resetLogForm();
   });
 
-  logForm.addEventListener('submit', async (e) => {
+  // `save` keeps the entry's current state; the publish button flips it
+  logForm.addEventListener('submit', (e) => {
     e.preventDefault();
+    saveLog(editingWasPublished);
+  });
+  logPublishBtn.addEventListener('click', () => saveLog(!editingWasPublished));
+
+  // One save at a time: while it runs, save/publish/new entry are
+  // disabled and the entry list ignores taps, so a late result can't land
+  // on a different entry and a double tap can't insert twice. Fields stay
+  // typeable (anything typed meanwhile stays unsaved).
+  let logBusy = false;
+  async function saveLog(published: boolean) {
+    if (logBusy) return;
+    logBusy = true;
+    [logSaveBtn, logPublishBtn, logNewBtn].forEach((b) => ((b as HTMLButtonElement).disabled = true));
+    try {
+      await saveLogNow(published);
+    } finally {
+      logBusy = false;
+      [logSaveBtn, logPublishBtn, logNewBtn].forEach((b) => ((b as HTMLButtonElement).disabled = false));
+    }
+  }
+
+  async function saveLogNow(published: boolean) {
+    const wasPublished = editingWasPublished;
     logMessage.textContent = 'saving…';
 
     const body = bodyInput.value.trim();
     if (!body) {
       logMessage.textContent = 'body is required.';
+      showLogMode('write');
+      bodyInput.focus();
       return;
     }
 
@@ -443,7 +535,6 @@ import Base from '../../layouts/Base.astro';
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean);
-    const published = publishedInput.checked;
     // the form as sent: anything typed while the request is in flight
     // must still count as unsaved afterwards
     const sent = JSON.stringify(logSnapshot());
@@ -468,21 +559,27 @@ import Base from '../../layouts/Base.astro';
           .single();
         if (error) throw error;
         editingId = data.id;
-        editingWasPublished = data.published;
+        editingCreatedAt = data.created_at;
         savedSlug = data.slug;
         slugInput.value = data.slug;
       }
 
-      logMessage.textContent = 'saved.';
-      if (published && !editingWasPublished) {
+      editingWasPublished = published;
+      updateLogButtons();
+      // §11: once published, the slug never changes again
+      if (published) {
         slugInput.disabled = true;
         slugHint.textContent = 'locked (published)';
-        editingWasPublished = true;
       }
+      const live = `/log/${savedSlug}/`;
+      if (published && !wasPublished) say(logMessage, 'published. live in about a minute:', live);
+      else if (published) say(logMessage, 'saved. live in about a minute:', live);
+      else if (wasPublished) say(logMessage, 'unpublished. off the site in about a minute.');
+      else say(logMessage, 'saved as draft. not on the site.');
       // the baseline is what the server now holds (trimmed, tags joined
       // the way loadEntry shows them); if nothing was typed during the
       // save, show exactly that so the form reads as clean
-      const saved: LogSnapshot = { title: title ?? '', slug: savedSlug, body, tags: tags.join(', '), published };
+      const saved: LogSnapshot = { title: title ?? '', slug: savedSlug, body, tags: tags.join(', ') };
       const typedDuring = JSON.stringify({ ...logSnapshot(), slug: JSON.parse(sent).slug }) !== sent;
       if (!typedDuring) {
         titleInput.value = saved.title;
@@ -496,7 +593,7 @@ import Base from '../../layouts/Base.astro';
     } catch (err: any) {
       logMessage.textContent = `save failed: ${err.message ?? err}`;
     }
-  });
+  }
 
   // ---- now form -------------------------------------------------------------
   async function loadNowForm() {
@@ -581,8 +678,24 @@ import Base from '../../layouts/Base.astro';
     }
   }
 
+  // the entry as /lab shows it
   function updateLabPreview() {
-    labPreview.innerHTML = labStory.value ? renderMarkdown(labStory.value) : '';
+    const name = el('h2');
+    name.append(labName.value.trim() || 'untitled', ' ', el('span', 'preview-arrow', '\u2197\uFE0E'));
+    const story = el('div', 'log-body');
+    story.innerHTML = labStory.value ? renderMarkdown(labStory.value) : '';
+    const meta = [labSource.value.trim() ? 'source \u2197\uFE0E' : '', labMade.value].filter(Boolean).join(' \u00b7 ');
+    labPreview.replaceChildren(
+      name,
+      ...(labTagline.value.trim() ? [el('p', 'meta', labTagline.value.trim())] : []),
+      story,
+      el('p', 'meta', meta)
+    );
+  }
+
+  function updateLabButtons() {
+    labSaveBtn.textContent = labIsPublished ? 'save' : 'save draft';
+    labPublishBtn.textContent = labIsPublished ? 'unpublish' : 'publish';
   }
 
   function labSnapshot(): LabSnapshot {
@@ -593,7 +706,6 @@ import Base from '../../layouts/Base.astro';
       url: labUrl.value,
       source: labSource.value,
       made: labMade.value,
-      published: labPublished.checked,
     };
   }
 
@@ -613,11 +725,14 @@ import Base from '../../layouts/Base.astro';
 
   function resetLabForm() {
     labEditingId = null;
+    labIsPublished = false;
     labFormHeading.textContent = 'new lab entry';
     labForm.reset();
     labMade.value = thisTokyoMonth();
     labMessage.textContent = '';
     updateLabPreview();
+    updateLabButtons();
+    showLabMode('write');
     markLabClean();
   }
 
@@ -641,7 +756,7 @@ import Base from '../../layouts/Base.astro';
       btn.className = 'log-list-item';
       btn.textContent = `${row.published ? '●' : '○'} ${row.name} — ${String(row.made).slice(0, 7)}`;
       btn.addEventListener('click', () => {
-        if (okToDiscard(labIsDirty())) loadLabEntry(row.id);
+        if (!labBusy && okToDiscard(labIsDirty())) loadLabEntry(row.id);
       });
       li.appendChild(btn);
       labList.appendChild(li);
@@ -667,24 +782,46 @@ import Base from '../../layouts/Base.astro';
     labUrl.value = data.url;
     labSource.value = data.source_url ?? '';
     labMade.value = String(data.made).slice(0, 7);
-    labPublished.checked = data.published;
+    labIsPublished = data.published;
     labMessage.textContent = '';
     updateLabPreview();
+    updateLabButtons();
     markLabClean();
     labFormHeading.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return true;
   }
 
-  labStory.addEventListener('input', updateLabPreview);
+  const showLabMode = setupModeToggle('lab', labStory, labPreview, updateLabPreview);
+  labForm.addEventListener('input', () => {
+    if (!labPreview.hidden) updateLabPreview();
+  });
   labForm.addEventListener('input', saveLabDraft);
   labForm.addEventListener('change', saveLabDraft);
   labNewBtn.addEventListener('click', () => {
     if (okToDiscard(labIsDirty())) resetLabForm();
   });
 
-  labForm.addEventListener('submit', async (e) => {
+  labForm.addEventListener('submit', (e) => {
     e.preventDefault();
+    saveLab(labIsPublished);
+  });
+  labPublishBtn.addEventListener('click', () => saveLab(!labIsPublished));
 
+  let labBusy = false;
+  async function saveLab(published: boolean) {
+    if (labBusy) return;
+    labBusy = true;
+    [labSaveBtn, labPublishBtn, labNewBtn].forEach((b) => ((b as HTMLButtonElement).disabled = true));
+    try {
+      await saveLabNow(published);
+    } finally {
+      labBusy = false;
+      [labSaveBtn, labPublishBtn, labNewBtn].forEach((b) => ((b as HTMLButtonElement).disabled = false));
+    }
+  }
+
+  async function saveLabNow(published: boolean) {
+    const wasPublished = labIsPublished;
     const name = labName.value.trim();
     const url = labUrl.value.trim();
     const source = labSource.value.trim();
@@ -714,7 +851,7 @@ import Base from '../../layouts/Base.astro';
       url,
       source_url: source || null,
       made: `${month}-01`,
-      published: labPublished.checked,
+      published,
     };
 
     const sent = JSON.stringify(labSnapshot());
@@ -732,7 +869,12 @@ import Base from '../../layouts/Base.astro';
         labEditingId = data.id;
         labFormHeading.textContent = `editing: ${data.name}`;
       }
-      labMessage.textContent = 'saved.';
+      labIsPublished = published;
+      updateLabButtons();
+      if (published && !wasPublished) say(labMessage, 'published. live in about a minute:', '/lab/');
+      else if (published) say(labMessage, 'saved. live in about a minute:', '/lab/');
+      else if (wasPublished) say(labMessage, 'unpublished. off the site in about a minute.');
+      else say(labMessage, 'saved as draft. not on the site.');
       const saved: LabSnapshot = {
         name,
         tagline: row.tagline,
@@ -740,7 +882,6 @@ import Base from '../../layouts/Base.astro';
         url,
         source,
         made: month,
-        published: row.published,
       };
       if (JSON.stringify(labSnapshot()) === sent) {
         labName.value = saved.name;
@@ -756,7 +897,7 @@ import Base from '../../layouts/Base.astro';
     } catch (err: any) {
       labMessage.textContent = `save failed: ${err.message ?? err}`;
     }
-  });
+  }
 
   // ---- tabs -------------------------------------------------------------
   tabButtons.forEach((btn) => {
@@ -776,6 +917,17 @@ import Base from '../../layouts/Base.astro';
   // the baseline stays the saved version, so the form still reads as
   // unsaved. Storage is left alone until this finishes, so a reload or a
   // failed request part-way through can't lose the draft.
+  // Drafts saved before the publish buttons existed recorded `published`
+  // in their base; drop it so they compare like new ones.
+  function normBase(base: string) {
+    try {
+      const { published: _p, ...rest } = JSON.parse(base);
+      return JSON.stringify(rest);
+    } catch {
+      return base;
+    }
+  }
+
   const STALE_DRAFT_Q = 'this entry was saved somewhere else after your unsaved draft. put the draft back over it?';
 
   async function restoreLogDraft(draft: Draft<LogSnapshot> | null) {
@@ -786,7 +938,7 @@ import Base from '../../layouts/Base.astro';
     if (draft.id) {
       if (!(await loadEntry(draft.id))) {
         note = "couldn't load the entry this draft belongs to, so it's back as a new entry. copy what you need.";
-      } else if (draft.base !== logBaseline && !window.confirm(STALE_DRAFT_Q)) {
+      } else if (normBase(draft.base) !== logBaseline && !window.confirm(STALE_DRAFT_Q)) {
         apply = false;
         note = 'kept the saved version; the old draft is gone.';
       }
@@ -796,7 +948,6 @@ import Base from '../../layouts/Base.astro';
       if (!slugInput.disabled) slugInput.value = draft.slug;
       bodyInput.value = draft.body;
       tagsInput.value = draft.tags;
-      publishedInput.checked = draft.published;
       slugTouchedByUser = draft.slugTouched ?? !!editingId;
       updatePreview();
     }
@@ -813,7 +964,7 @@ import Base from '../../layouts/Base.astro';
     if (draft.id) {
       if (!(await loadLabEntry(draft.id))) {
         note = "couldn't load the entry this draft belongs to, so it's back as a new entry. copy what you need.";
-      } else if (draft.base !== labBaseline && !window.confirm(STALE_DRAFT_Q)) {
+      } else if (normBase(draft.base) !== labBaseline && !window.confirm(STALE_DRAFT_Q)) {
         apply = false;
         note = 'kept the saved version; the old draft is gone.';
       }
@@ -825,7 +976,6 @@ import Base from '../../layouts/Base.astro';
       labUrl.value = draft.url;
       labSource.value = draft.source;
       labMade.value = draft.made;
-      labPublished.checked = draft.published;
       updateLabPreview();
     }
     labRestoring = false;
@@ -927,13 +1077,33 @@ import Base from '../../layouts/Base.astro';
     border: 1px solid var(--rule);
     padding: 0.5em;
   }
-  .field-checkbox {
+  .field-head {
     display: flex;
-    align-items: center;
-    gap: 0.5em;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 0.25em;
   }
-  .field-checkbox .field-label {
+  .field-head .field-label {
     margin-bottom: 0;
+  }
+  /* write / preview: quiet text toggles, the active one in accent */
+  .mode-toggle {
+    display: flex;
+    gap: 0.25em;
+  }
+  .mode-btn {
+    border-color: transparent;
+    background: none;
+    color: var(--fg-dim);
+    padding: 0.3em 0.6em;
+  }
+  .mode-btn[aria-pressed='true'] {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  /* built by the script, so reached through the (static) preview box */
+  .preview-box :global(.preview-arrow) {
+    color: var(--accent);
   }
   .button-row {
     display: flex;
@@ -952,6 +1122,13 @@ import Base from '../../layouts/Base.astro';
   button:hover {
     border-color: var(--accent);
     color: var(--accent);
+  }
+  /* while a save is running */
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+    border-color: var(--rule);
+    color: var(--fg);
   }
   .tabs {
     display: flex;
