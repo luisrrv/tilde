@@ -224,6 +224,49 @@ import Base from '../../layouts/Base.astro';
   let slugTouchedByUser = false;
   let nowBaseline: Record<string, string> = {};
   let labEditingId: string | null = null;
+  let isAuthenticated = false;
+
+  // ---- drafts ----------------------------------------------------------------
+  // Each writing form keeps an unsaved copy of itself in localStorage while
+  // it differs from what was last loaded or saved, so an iOS tab reload
+  // (or a stray tap) can't eat a half-written entry. `baseline` is the
+  // form as it was last loaded/saved; anything else counts as unsaved.
+  const LOG_DRAFT_KEY = 'tilde:admin-draft:log';
+  const LAB_DRAFT_KEY = 'tilde:admin-draft:lab';
+
+  interface LogSnapshot { title: string; slug: string; body: string; tags: string; published: boolean }
+  interface LabSnapshot { name: string; tagline: string; story: string; url: string; source: string; made: string; published: boolean }
+
+  // What's stored: the form, which entry it belongs to (null = new), and
+  // `base` -- the saved version it started from, to notice when that
+  // entry has been saved elsewhere since.
+  type Draft<T> = T & { id: string | null; base: string; slugTouched?: boolean };
+
+  let logBaseline = '';
+  let labBaseline = '';
+  // While a stored draft is being put back, the forms must not overwrite
+  // or clear it in storage.
+  let logRestoring = false;
+  let labRestoring = false;
+  let nowLoaded = false;
+
+  function readDraft<T>(key: string): Draft<T> | null {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeDraft(key: string, value: object | null) {
+    try {
+      if (value) localStorage.setItem(key, JSON.stringify(value));
+      else localStorage.removeItem(key);
+    } catch {
+      // storage blocked: no draft safety net, the form still works
+    }
+  }
 
   // ---- helpers -------------------------------------------------------------
   function slugify(input: string): string {
@@ -258,6 +301,38 @@ import Base from '../../layouts/Base.astro';
     return `${base}-${n}`;
   }
 
+  function logSnapshot(): LogSnapshot {
+    return {
+      title: titleInput.value,
+      slug: slugInput.value,
+      body: bodyInput.value,
+      tags: tagsInput.value,
+      published: publishedInput.checked,
+    };
+  }
+
+  function logIsDirty() {
+    return JSON.stringify(logSnapshot()) !== logBaseline;
+  }
+
+  function markLogClean() {
+    logBaseline = JSON.stringify(logSnapshot());
+    saveLogDraft();
+  }
+
+  function saveLogDraft() {
+    if (logRestoring) return;
+    writeDraft(
+      LOG_DRAFT_KEY,
+      logIsDirty() ? { id: editingId, base: logBaseline, slugTouched: slugTouchedByUser, ...logSnapshot() } : null
+    );
+  }
+
+  // Ask before a form gets replaced while it holds unsaved text.
+  function okToDiscard(dirty: boolean) {
+    return !dirty || window.confirm('discard unsaved changes?');
+  }
+
   function resetLogForm() {
     editingId = null;
     editingWasPublished = false;
@@ -267,6 +342,7 @@ import Base from '../../layouts/Base.astro';
     slugInput.disabled = false;
     slugHint.textContent = 'auto';
     updatePreview();
+    markLogClean();
   }
 
   function updatePreview() {
@@ -291,9 +367,11 @@ import Base from '../../layouts/Base.astro';
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'log-list-item';
-      const label = row.title ? row.title : row.slug;
-      btn.textContent = `${row.published ? '●' : '○'} ${label} — ${row.slug}`;
-      btn.addEventListener('click', () => loadEntry(row.id));
+      const label = row.title ? `${row.title} — ${row.slug}` : row.slug;
+      btn.textContent = `${row.published ? '●' : '○'} ${label}`;
+      btn.addEventListener('click', () => {
+        if (okToDiscard(logIsDirty())) loadEntry(row.id);
+      });
       li.appendChild(btn);
       logList.appendChild(li);
     }
@@ -303,10 +381,13 @@ import Base from '../../layouts/Base.astro';
   }
 
   async function loadEntry(id: string) {
+    // no typing into a form that's about to be replaced
+    logForm.inert = true;
     const { data, error } = await sb.from('logs').select('*').eq('id', id).single();
+    logForm.inert = false;
     if (error || !data) {
       logMessage.textContent = `failed to load entry: ${error?.message ?? 'not found'}`;
-      return;
+      return false;
     }
     editingId = data.id;
     editingWasPublished = data.published;
@@ -322,11 +403,16 @@ import Base from '../../layouts/Base.astro';
     publishedInput.checked = data.published;
     logMessage.textContent = '';
     updatePreview();
-    window.scrollTo({ top: logForm.offsetTop, behavior: 'smooth' });
+    markLogClean();
+    // scrollIntoView, not window.scrollTo: above 600px only <main> scrolls
+    logFormHeading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return true;
   }
 
   // ---- log form wiring -------------------------------------------------------------
   bodyInput.addEventListener('input', updatePreview);
+  logForm.addEventListener('input', saveLogDraft);
+  logForm.addEventListener('change', saveLogDraft);
 
   titleInput.addEventListener('input', () => {
     if (slugTouchedByUser || editingId) return;
@@ -338,7 +424,9 @@ import Base from '../../layouts/Base.astro';
     slugTouchedByUser = true;
   });
 
-  logNewBtn.addEventListener('click', resetLogForm);
+  logNewBtn.addEventListener('click', () => {
+    if (okToDiscard(logIsDirty())) resetLogForm();
+  });
 
   logForm.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -356,13 +444,17 @@ import Base from '../../layouts/Base.astro';
       .map((t) => t.trim())
       .filter(Boolean);
     const published = publishedInput.checked;
+    // the form as sent: anything typed while the request is in flight
+    // must still count as unsaved afterwards
+    const sent = JSON.stringify(logSnapshot());
+    let savedSlug = slugInput.value.trim();
 
     try {
       if (editingId) {
         const update: Record<string, unknown> = { title, body, tags, published };
         // slug field is disabled (unchangeable) once published, so only
         // send it when it was actually editable.
-        if (!slugInput.disabled) update.slug = slugInput.value.trim();
+        if (!slugInput.disabled) update.slug = savedSlug;
 
         const { error } = await sb.from('logs').update(update).eq('id', editingId);
         if (error) throw error;
@@ -377,6 +469,7 @@ import Base from '../../layouts/Base.astro';
         if (error) throw error;
         editingId = data.id;
         editingWasPublished = data.published;
+        savedSlug = data.slug;
         slugInput.value = data.slug;
       }
 
@@ -386,6 +479,19 @@ import Base from '../../layouts/Base.astro';
         slugHint.textContent = 'locked (published)';
         editingWasPublished = true;
       }
+      // the baseline is what the server now holds (trimmed, tags joined
+      // the way loadEntry shows them); if nothing was typed during the
+      // save, show exactly that so the form reads as clean
+      const saved: LogSnapshot = { title: title ?? '', slug: savedSlug, body, tags: tags.join(', '), published };
+      const typedDuring = JSON.stringify({ ...logSnapshot(), slug: JSON.parse(sent).slug }) !== sent;
+      if (!typedDuring) {
+        titleInput.value = saved.title;
+        bodyInput.value = saved.body;
+        tagsInput.value = saved.tags;
+        updatePreview();
+      }
+      logBaseline = JSON.stringify(saved);
+      saveLogDraft();
       await refreshLogList();
     } catch (err: any) {
       logMessage.textContent = `save failed: ${err.message ?? err}`;
@@ -411,6 +517,7 @@ import Base from '../../layouts/Base.astro';
       return;
     }
 
+    nowLoaded = true;
     nowBaseline = {};
     for (const row of data ?? []) {
       nowBaseline[row.key] = row.value;
@@ -421,6 +528,12 @@ import Base from '../../layouts/Base.astro';
 
   nowForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    // without the current values every field would look changed, and
+    // saving would rewrite all the dates (the one-button trap)
+    if (!nowLoaded) {
+      nowMessage.textContent = "current values didn't load, so nothing was saved. reload the page first.";
+      return;
+    }
     nowMessage.textContent = 'saving…';
 
     // §12's "one-button trap": only fields whose value actually changed
@@ -472,6 +585,32 @@ import Base from '../../layouts/Base.astro';
     labPreview.innerHTML = labStory.value ? renderMarkdown(labStory.value) : '';
   }
 
+  function labSnapshot(): LabSnapshot {
+    return {
+      name: labName.value,
+      tagline: labTagline.value,
+      story: labStory.value,
+      url: labUrl.value,
+      source: labSource.value,
+      made: labMade.value,
+      published: labPublished.checked,
+    };
+  }
+
+  function labIsDirty() {
+    return JSON.stringify(labSnapshot()) !== labBaseline;
+  }
+
+  function markLabClean() {
+    labBaseline = JSON.stringify(labSnapshot());
+    saveLabDraft();
+  }
+
+  function saveLabDraft() {
+    if (labRestoring) return;
+    writeDraft(LAB_DRAFT_KEY, labIsDirty() ? { id: labEditingId, base: labBaseline, ...labSnapshot() } : null);
+  }
+
   function resetLabForm() {
     labEditingId = null;
     labFormHeading.textContent = 'new lab entry';
@@ -479,6 +618,7 @@ import Base from '../../layouts/Base.astro';
     labMade.value = thisTokyoMonth();
     labMessage.textContent = '';
     updateLabPreview();
+    markLabClean();
   }
 
   async function refreshLabList() {
@@ -500,7 +640,9 @@ import Base from '../../layouts/Base.astro';
       btn.type = 'button';
       btn.className = 'log-list-item';
       btn.textContent = `${row.published ? '●' : '○'} ${row.name} — ${String(row.made).slice(0, 7)}`;
-      btn.addEventListener('click', () => loadLabEntry(row.id));
+      btn.addEventListener('click', () => {
+        if (okToDiscard(labIsDirty())) loadLabEntry(row.id);
+      });
       li.appendChild(btn);
       labList.appendChild(li);
     }
@@ -510,10 +652,12 @@ import Base from '../../layouts/Base.astro';
   }
 
   async function loadLabEntry(id: string) {
+    labForm.inert = true;
     const { data, error } = await sb.from('lab').select('*').eq('id', id).single();
+    labForm.inert = false;
     if (error || !data) {
       labMessage.textContent = `failed to load entry: ${error?.message ?? 'not found'}`;
-      return;
+      return false;
     }
     labEditingId = data.id;
     labFormHeading.textContent = `editing: ${data.name}`;
@@ -526,11 +670,17 @@ import Base from '../../layouts/Base.astro';
     labPublished.checked = data.published;
     labMessage.textContent = '';
     updateLabPreview();
-    window.scrollTo({ top: labForm.offsetTop, behavior: 'smooth' });
+    markLabClean();
+    labFormHeading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return true;
   }
 
   labStory.addEventListener('input', updateLabPreview);
-  labNewBtn.addEventListener('click', resetLabForm);
+  labForm.addEventListener('input', saveLabDraft);
+  labForm.addEventListener('change', saveLabDraft);
+  labNewBtn.addEventListener('click', () => {
+    if (okToDiscard(labIsDirty())) resetLabForm();
+  });
 
   labForm.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -567,6 +717,7 @@ import Base from '../../layouts/Base.astro';
       published: labPublished.checked,
     };
 
+    const sent = JSON.stringify(labSnapshot());
     labMessage.textContent = 'saving…';
     try {
       if (labEditingId) {
@@ -582,6 +733,25 @@ import Base from '../../layouts/Base.astro';
         labFormHeading.textContent = `editing: ${data.name}`;
       }
       labMessage.textContent = 'saved.';
+      const saved: LabSnapshot = {
+        name,
+        tagline: row.tagline,
+        story: row.story,
+        url,
+        source,
+        made: month,
+        published: row.published,
+      };
+      if (JSON.stringify(labSnapshot()) === sent) {
+        labName.value = saved.name;
+        labTagline.value = saved.tagline;
+        labStory.value = saved.story;
+        labUrl.value = saved.url;
+        labSource.value = saved.source;
+        updateLabPreview();
+      }
+      labBaseline = JSON.stringify(saved);
+      saveLabDraft();
       await refreshLabList();
     } catch (err: any) {
       labMessage.textContent = `save failed: ${err.message ?? err}`;
@@ -600,17 +770,99 @@ import Base from '../../layouts/Base.astro';
     });
   });
 
+  // ---- draft restore -----------------------------------------------------
+  // A draft for an existing entry: load that entry first (so the slug
+  // lock and editing state are right), then lay the unsaved text over it;
+  // the baseline stays the saved version, so the form still reads as
+  // unsaved. Storage is left alone until this finishes, so a reload or a
+  // failed request part-way through can't lose the draft.
+  const STALE_DRAFT_Q = 'this entry was saved somewhere else after your unsaved draft. put the draft back over it?';
+
+  async function restoreLogDraft(draft: Draft<LogSnapshot> | null) {
+    if (!draft) return;
+    logRestoring = true;
+    let note = 'restored unsaved draft.';
+    let apply = true;
+    if (draft.id) {
+      if (!(await loadEntry(draft.id))) {
+        note = "couldn't load the entry this draft belongs to, so it's back as a new entry. copy what you need.";
+      } else if (draft.base !== logBaseline && !window.confirm(STALE_DRAFT_Q)) {
+        apply = false;
+        note = 'kept the saved version; the old draft is gone.';
+      }
+    }
+    if (apply) {
+      titleInput.value = draft.title;
+      if (!slugInput.disabled) slugInput.value = draft.slug;
+      bodyInput.value = draft.body;
+      tagsInput.value = draft.tags;
+      publishedInput.checked = draft.published;
+      slugTouchedByUser = draft.slugTouched ?? !!editingId;
+      updatePreview();
+    }
+    logRestoring = false;
+    saveLogDraft();
+    logMessage.textContent = note;
+  }
+
+  async function restoreLabDraft(draft: Draft<LabSnapshot> | null) {
+    if (!draft) return;
+    labRestoring = true;
+    let note = 'restored unsaved draft.';
+    let apply = true;
+    if (draft.id) {
+      if (!(await loadLabEntry(draft.id))) {
+        note = "couldn't load the entry this draft belongs to, so it's back as a new entry. copy what you need.";
+      } else if (draft.base !== labBaseline && !window.confirm(STALE_DRAFT_Q)) {
+        apply = false;
+        note = 'kept the saved version; the old draft is gone.';
+      }
+    }
+    if (apply) {
+      labName.value = draft.name;
+      labTagline.value = draft.tagline;
+      labStory.value = draft.story;
+      labUrl.value = draft.url;
+      labSource.value = draft.source;
+      labMade.value = draft.made;
+      labPublished.checked = draft.published;
+      updateLabPreview();
+    }
+    labRestoring = false;
+    saveLabDraft();
+    labMessage.textContent = note;
+  }
+
   // ---- auth -------------------------------------------------------------
+  // Supabase re-announces the session (token refresh, tab regaining
+  // focus), so only the first sign-in builds the app; later events
+  // must not reset forms someone is typing in.
   async function showAuthenticated() {
+    if (isAuthenticated) return;
+    isAuthenticated = true;
     statusEl.textContent = '> authenticated';
     loginPanel.hidden = true;
     appPanel.hidden = false;
+    const logDraft = readDraft<LogSnapshot>(LOG_DRAFT_KEY);
+    const labDraft = readDraft<LabSnapshot>(LAB_DRAFT_KEY);
+    logRestoring = !!logDraft; // keep the resets from clearing stored drafts
+    labRestoring = !!labDraft;
     resetLogForm();
     resetLabForm();
-    await Promise.all([refreshLogList(), loadNowForm(), refreshLabList()]);
+    // Restores start right away (a draft for a new entry goes back before
+    // anything can be typed), alongside the list loads, not after them.
+    await Promise.all([
+      restoreLogDraft(logDraft),
+      restoreLabDraft(labDraft),
+      refreshLogList(),
+      loadNowForm(),
+      refreshLabList(),
+    ]);
   }
 
   function showLoggedOut() {
+    isAuthenticated = false;
+    nowLoaded = false;
     statusEl.textContent = 'not signed in';
     loginPanel.hidden = false;
     appPanel.hidden = true;
@@ -626,6 +878,7 @@ import Base from '../../layouts/Base.astro';
     loginMessage.textContent = error ? `error: ${error.message}` : 'check your email for the link.';
   });
 
+  // Logging out keeps any draft in storage; it comes back on next sign-in.
   logoutBtn.addEventListener('click', async () => {
     await sb.auth.signOut();
     showLoggedOut();
@@ -722,9 +975,28 @@ import Base from '../../layouts/Base.astro';
     margin: 0;
     padding: 0;
   }
-  .log-list-item {
+  /* list buttons are created by the script, so Astro's scoping never
+     reaches them: style them through the (static, scoped) list instead,
+     mirroring the button rule above */
+  .plain-list :global(.log-list-item) {
     width: 100%;
     text-align: left;
     margin-bottom: 0.35em;
+    font-family: var(--font);
+    font-size: var(--text-sm);
+    color: var(--fg);
+    background: var(--bg);
+    border: 1px solid var(--rule);
+    padding: 0.5em 0.9em;
+    cursor: pointer;
+  }
+  .plain-list :global(.log-list-item:hover) {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  /* below 600px the sticky site header covers the top of the page */
+  #log-form-heading,
+  #lab-form-heading {
+    scroll-margin-top: 5rem;
   }
 </style>
