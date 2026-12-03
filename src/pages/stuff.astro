@@ -1,0 +1,168 @@
+---
+import Base from '../layouts/Base.astro';
+import { supabase } from '../lib/supabase';
+import { STUFF_CATEGORIES } from '../lib/stuff-categories';
+
+// Things worth keeping or recommending (blueprint §5), published from
+// /admin like logs and lab. Build-time, RLS-gated read: only published rows.
+interface StuffRow {
+  name: string;
+  category: string;
+  why: string;
+  url: string | null;
+  since: number | null;
+  published_at: string | null;
+}
+
+const { data, error } = await supabase
+  .from('stuff')
+  .select('name, category, why, url, since, published_at')
+  .eq('published', true)
+  .order('published_at', { ascending: false, nullsFirst: false })
+  .order('created_at', { ascending: false });
+
+if (error) {
+  throw new Error(`Failed to fetch stuff: ${error.message}`);
+}
+
+const items = (data ?? []) as StuffRow[];
+
+// Sections in STUFF_CATEGORIES order, empty ones skipped. A category no
+// longer in the list (removed from code) still shows, last, under its raw
+// name, so nothing disappears silently.
+const known: readonly string[] = STUFF_CATEGORIES;
+const extra = [...new Set(items.map((x) => x.category))].filter((c) => !known.includes(c));
+const sections = [...known, ...extra]
+  .map((category) => ({ category, items: items.filter((x) => x.category === category) }))
+  .filter((s) => s.items.length > 0);
+
+// "new" = first published within the 30 days before this build. Worked
+// out at build time (no JS): the keep-alive rebuild every 5 days bounds
+// how long a marker can outlive its 30 days. If half or more of the
+// items would be new (launch, a bulk add), none are marked: if
+// everything's new, nothing is.
+const NEW_MS = 30 * 24 * 60 * 60 * 1000;
+const builtAt = Date.now();
+const isRecent = (x: StuffRow) => !!x.published_at && builtAt - new Date(x.published_at).getTime() < NEW_MS;
+const recentCount = items.filter(isRecent).length;
+const showNew = recentCount * 2 < items.length;
+const isNew = (x: StuffRow) => showNew && isRecent(x);
+---
+
+<Base title="stuff — ~luis" description="Things worth keeping or recommending.">
+  <h1>stuff</h1>
+  <p class="meta">things worth keeping, or recommending.</p>
+
+  {sections.length === 0 && (
+    <>
+      <div class="ascii-rule"></div>
+      <p class="meta">nothing here yet.</p>
+    </>
+  )}
+
+  {sections.length > 0 && (
+    /* sticks while scrolling (CSS only); its own dashed bottom border
+       stands in for the usual ascii-rule under the intro */
+    <nav class="jump meta" aria-label="categories">
+      {sections.map((s, i) => (
+        <>{i > 0 && <span class="sep" aria-hidden="true">&middot;</span>}<a href={`#${s.category}`}>{s.category}</a></>
+      ))}
+    </nav>
+  )}
+
+  {sections.map((s, si) => (
+    <>
+      <section class="cat" id={s.category}>
+        <h2>{s.category}<span class="sep" aria-hidden="true">&middot;</span><a class="anchor-link" href={`#${s.category}`} aria-label={`link to ${s.category}`}>#</a></h2>
+        <ul class="items">
+          {s.items.map((x) => (
+            <li>
+              {/* the name is the way out when there's a url: ink like plain
+                  text, only the ↗︎ carries the accent (same as /lab) */}
+              {x.url
+                ? <a href={x.url}>{x.name} <span class="out-arrow" aria-hidden="true">&#x2197;&#xFE0E;</span></a>
+                : <span>{x.name}</span>}
+              {isNew(x) && <span class="new">new</span>}
+              {x.since && <span class="meta-inline"><span class="sep" aria-hidden="true">&middot;</span>since {x.since}</span>}
+              <span class="why">{x.why}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {si < sections.length - 1 && <div class="ascii-rule"></div>}
+    </>
+  ))}
+</Base>
+
+<style>
+  /* Below 600px the site header is sticky over the page, so the category
+     line sticks just under it: --header-h is .site-header's rendered height
+     at phone width (Base.astro: 1rem padding-block x2 + one --text-lg line
+     + 1px border = 63px), a hair less so the line tucks under the header's
+     border (the header's z-index is higher). Change it if the header's
+     height changes. From 600px up, <main> is the scroll container and the
+     header sits outside it. */
+  .jump {
+    --header-h: 3.9rem;
+    position: sticky;
+    top: var(--header-h);
+    z-index: 10;
+    background: var(--bg);
+    padding-block: 0.5rem;
+    margin-bottom: 2rem; /* same gap as an .ascii-rule leaves */
+    border-bottom: 1px dashed var(--rule);
+  }
+  .jump a {
+    color: var(--fg-dim);
+  }
+  .jump a:hover,
+  .jump a:focus-visible {
+    color: var(--accent);
+  }
+  /* a jumped-to heading lands below both sticky bars */
+  .cat {
+    scroll-margin-top: 7.5rem;
+  }
+  @media (min-width: 600px) {
+    .jump {
+      top: 0;
+    }
+    .cat {
+      scroll-margin-top: 3rem;
+    }
+  }
+  .cat h2 {
+    margin-bottom: 0.5em;
+  }
+  .anchor-link {
+    color: var(--fg-dim);
+    font-size: var(--text-sm);
+  }
+  .items {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 1.5em;
+  }
+  .items li {
+    margin-bottom: 1em;
+  }
+  .out-arrow {
+    color: var(--accent);
+  }
+  .new {
+    color: var(--accent);
+    font-size: var(--text-sm);
+    margin-left: 0.6em;
+  }
+  .meta-inline {
+    color: var(--fg-dim);
+    font-size: var(--text-sm);
+  }
+  .sep {
+    margin-inline: 0.5em;
+  }
+  .why {
+    display: block;
+    color: var(--fg-dim);
+  }
+</style>

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Proves the `logs` and `lab` RLS policies actually work — not just that they
+ * Proves the `logs`, `lab`, `now` and `stuff` RLS policies actually work — not just that they
  * exist (blueprint.md §13, scaffold Definition of done #5).
  *
  * What it does, in order:
@@ -9,10 +9,10 @@
  *   2. Uses the ANON key to confirm that row is invisible via SELECT.
  *   3. Uses the ANON key to attempt an INSERT, and confirms it is
  *      rejected.
- *   4. Same three checks for `lab`.
+ *   4. Same three checks for `lab` and `stuff`.
  *   5. Anon UPDATE / DELETE, on rows anon can actually SEE (an invisible
  *      row would pass trivially):
- *        - `logs` and `lab`: a same-value UPDATE of a real published row
+ *        - `logs`, `lab` and `stuff`: a same-value UPDATE of a real published row
  *          (harmless even if RLS were broken) must affect 0 rows;
  *        - `now` (anon can read every row): seed a throwaway row, then
  *          anon UPDATE, DELETE and INSERT must all leave it untouched.
@@ -51,6 +51,8 @@ const TEST_SLUG = `rls-test-${Date.now()}`;
 const ANON_INSERT_SLUG = `rls-test-anon-insert-${Date.now()}`;
 const LAB_TEST_NAME = `rls-test-lab-${Date.now()}`;
 const LAB_ANON_INSERT_NAME = `rls-test-lab-anon-insert-${Date.now()}`;
+const STUFF_TEST_NAME = `rls-test-stuff-${Date.now()}`;
+const STUFF_ANON_INSERT_NAME = `rls-test-stuff-anon-insert-${Date.now()}`;
 const NOW_TEST_KEY = `rls-test-now-${Date.now()}`;
 const NOW_ANON_INSERT_KEY = `rls-test-now-anon-insert-${Date.now()}`;
 
@@ -84,6 +86,12 @@ async function cleanup() {
   }).catch(() => {});
   for (const name of [LAB_TEST_NAME, LAB_ANON_INSERT_NAME]) {
     await fetch(rest(`lab?name=eq.${encodeURIComponent(name)}`), {
+      method: 'DELETE',
+      headers: headers(SUPABASE_SERVICE_ROLE_KEY),
+    }).catch(() => {});
+  }
+  for (const name of [STUFF_TEST_NAME, STUFF_ANON_INSERT_NAME]) {
+    await fetch(rest(`stuff?name=eq.${encodeURIComponent(name)}`), {
       method: 'DELETE',
       headers: headers(SUPABASE_SERVICE_ROLE_KEY),
     }).catch(() => {});
@@ -219,6 +227,48 @@ async function checkLab() {
   report('lab: anon INSERT is rejected', !insertRes.ok, `HTTP ${insertRes.status}`);
 }
 
+// Same three checks for `stuff`. Like lab, no anon DELETE check: the
+// only rows anon can see are real published items, which a broken policy
+// would actually delete. The owner-only `for all` policy covers DELETE the
+// same way it covers the UPDATE checked in checkPublishedUpdate (which
+// prints SKIP until a real stuff item is published).
+async function checkStuff() {
+  const stuffRow = (name, published) => ({
+    name,
+    category: 'tools',
+    why: 'rls verification row — safe to delete',
+    published,
+  });
+
+  const seedRes = await fetch(rest('stuff'), {
+    method: 'POST',
+    headers: headers(SUPABASE_SERVICE_ROLE_KEY, { Prefer: 'return=representation' }),
+    body: JSON.stringify(stuffRow(STUFF_TEST_NAME, false)),
+  });
+  report('stuff: seed unpublished test row (service role)', seedRes.ok, `HTTP ${seedRes.status}`);
+  if (!seedRes.ok) {
+    console.error(await seedRes.text());
+    return;
+  }
+
+  const selectRes = await fetch(rest(`stuff?name=eq.${encodeURIComponent(STUFF_TEST_NAME)}`), {
+    headers: headers(SUPABASE_ANON_KEY),
+  });
+  const selectBody = await selectRes.json().catch(() => null);
+  report(
+    'stuff: anon SELECT cannot see the unpublished row',
+    selectRes.ok && Array.isArray(selectBody) && selectBody.length === 0,
+    `HTTP ${selectRes.status}, ${Array.isArray(selectBody) ? selectBody.length : '?'} row(s) returned`
+  );
+
+  const insertRes = await fetch(rest('stuff'), {
+    method: 'POST',
+    headers: headers(SUPABASE_ANON_KEY, { Prefer: 'return=representation' }),
+    body: JSON.stringify(stuffRow(STUFF_ANON_INSERT_NAME, true)),
+  });
+  report('stuff: anon INSERT is rejected', !insertRes.ok, `HTTP ${insertRes.status}`);
+}
+
 async function main() {
   // 1. seed one unpublished row with the service role key
   const seedRes = await fetch(rest('logs'), {
@@ -269,9 +319,11 @@ async function main() {
   }
 
   await checkLab();
+  await checkStuff();
 
   await checkPublishedUpdate('logs', 'id', 'title');
   await checkPublishedUpdate('lab', 'id', 'name');
+  await checkPublishedUpdate('stuff', 'id', 'name');
   await checkNow();
 
   await cleanup();

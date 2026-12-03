@@ -72,6 +72,7 @@ const randomPaths = await getRandomPaths();
         <nav>
           <a href="/log/" aria-current={navCurrent('/log/')}>log</a>
           <a href="/now/" aria-current={navCurrent('/now/')}>now</a>
+          <a href="/stuff/" aria-current={navCurrent('/stuff/')}>stuff</a>
           <a href="/lab/" aria-current={navCurrent('/lab/')}>lab</a>
         </nav>
         <button
@@ -405,8 +406,7 @@ const randomPaths = await getRandomPaths();
     randomPaths = [];
   }
 
-  // `stuff` still answers when typed, it just isn't advertised until it exists
-  const COMMANDS = ['help', 'log', 'now', 'lab', 'work', 'random', 'clear', 'exit'];
+  const COMMANDS = ['help', 'log', 'now', 'stuff', 'lab', 'work', 'random', 'clear', 'exit'];
 
   function isTyping(target: EventTarget | null) {
     const el = target as HTMLElement | null;
@@ -517,7 +517,7 @@ const randomPaths = await getRandomPaths();
   }
 
   // ---- hidden commands (§7: undocumented, not listed by `help`) ----
-  const PAGES = ['log', 'now', 'lab'];
+  const PAGES = ['log', 'now', 'stuff', 'lab'];
 
   function cd(arg: string) {
     const target = arg.toLowerCase().replace(/^~\/?/, '').replace(/^\/+|\/+$/g, '');
@@ -572,7 +572,7 @@ const randomPaths = await getRandomPaths();
         window.location.href = '/now/';
         break;
       case 'stuff':
-        print(`${cmd} isn't built yet.`);
+        window.location.href = '/stuff/';
         break;
       case 'lab':
         window.location.href = '/lab/';

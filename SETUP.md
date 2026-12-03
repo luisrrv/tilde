@@ -266,12 +266,13 @@ This is what `netlify/functions/keep-alive.ts` reads. Don't put it in
 ### 10.3 Point Supabase's database webhooks at it
 
 **Database → Webhooks** in the Supabase dashboard, one webhook per
-table (two total):
+table:
 
 - Table `logs`, events: Insert, Update, Delete → HTTP POST →
   the build hook URL from 10.1.
 - Table `now`, same events, same URL.
 - Table `lab`, same events, same URL (added 2026-11, named `lab_publish`).
+- Table `stuff`, same events, same URL (added 2026-12, named `stuff_publish`).
 
 No headers or auth needed — the build hook URL is the credential.
 Each table needs its own webhook; there's no way to watch several with
