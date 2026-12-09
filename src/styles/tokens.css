@@ -1,5 +1,5 @@
 /*
- * Design tokens — §3 of blueprint.md, verbatim.
+ * Design tokens — §3 of blueprint.md.
  *
  * Two rules that matter more than they look:
  *   1. No raw hex anywhere outside this file.
@@ -11,68 +11,91 @@
  */
 
 :root {
-  /* type */
-  --font: ui-monospace, SFMono-Regular, "SF Mono", Menlo,
-          Consolas, "Liberation Mono", monospace;
+  /* type: three self-hosted families (public/fonts). Serif for headings,
+     sans for reading, mono for the machine voice: nav, dates, tags, the
+     margin notes and the terminal. */
+  --font-head: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-body: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo,
+               Consolas, monospace;
 
-  --text-sm:       0.8125rem;   /* metadata, labels, nav, the help hint */
-  --text-base:     1rem;        /* body */
-  --text-lg:       1.125rem;    /* page heading - not bold, letterspaced */
-  --text-art:      0.6875rem;   /* the terminal's `tokyo` scene: its 45 columns
-                                   must fit a phone */
+  --text-sm:    0.78125rem;            /* 12.5px: meta, margin notes, footer */
+  --text-nav:   0.84375rem;            /* 13.5px: header nav, terminal */
+  --text-base:  1.0625rem;             /* 17px: body */
+  --text-h2:    1.6875rem;             /* 27px: entry titles */
+  --text-h1:    clamp(2rem, 5vw, 2.625rem); /* 32-42px: page titles */
+  --text-greet: 2rem;                  /* "well, hello." */
+  --text-art:   0.6875rem;             /* the terminal's `tokyo` scene: its 45
+                                          columns must fit a phone */
 
-  --leading-body:  1.65;
-  --leading-tight: 1.3;
-  --measure:       64ch;        /* mono is wide; comfortable cap */
-  --terminal-max-height: 900px; /* caps the window's height on tall screens,
-                                    mirroring --measure's cap on its width */
+  --leading-body:  1.62;
+  --leading-tight: 1.1;
+
+  /* layout: the page is a 4-track grid -- two flexible outer tracks, the
+     mono margin-note column, and the text column. Below 900px it folds
+     into one column (the literal 900px lives in the media queries). */
+  --margin-col: 11rem;
+  --col-gap:    2.5rem;
+  --measure:    66ch;   /* resolved in the BODY font: only use it on an
+                           element whose font-family is --font-body */
+  --gutter:     clamp(1rem, 4vw, 3rem);
 }
 
-/* "emerald ink" -- 2026-09-28 repaint. The color story lives in the
-   desktop backdrop (champagne) and the accent (emerald ink); the paper
-   itself stays the same neutral off-white it always was, so body copy
-   is never read against a saturated color -- champagne is a warm frame
-   around the window, not the surface you're reading. */
+/* "notebook" -- 2026-12 redesign. Warm paper edge to edge, forest ink
+   instead of black, one emerald accent for things you can act on, and a
+   warm amber that is decoration only (underlines, arrows, the ~). */
 :root,
 [data-theme="default"] {
-  --bg:           #f3efe7;   /* warmed off-white -- nudged toward champagne's hue so the
-                                 paper and the desktop read as one warm family, but kept
-                                 far lighter/less saturated than champagne itself since
-                                 body copy still sits directly on this surface */
-  --bg-desktop:   #f8e7c9;   /* "champagne" -- the desktop behind the window. This is
-                                 where the warm color story actually lives */
-  --rule-desktop: #e6d3a3;   /* the desktop's own dot pattern, a shade down from champagne */
-  --fg:        #1a1917;
-  --fg-dim:    #6b6864;   /* metadata, the `type help` hint */
-  --rule:      #d9d4c8;   /* ASCII separators, borders -- a shade down from the warmed --bg */
-  --accent:    #064e3b;   /* "emerald ink" -- status dot, focus rings, links, used
-                               sparingly. High contrast against the off-white paper
-                               (~14:1) without any adjustment */
+  --bg:          #f4eedc;   /* paper */
+  --fg:          #2c3a2e;   /* body text, 10.3:1 on --bg */
+  --ink:         #1d2b20;   /* headings, wordmark, 12.8:1 */
+  --fg-dim:      #6e6957;   /* meta, margin notes, 4.7:1 */
+  --rule:        #e0d5b8;   /* hairlines -- decorative only */
+  --accent:      #0b5a43;   /* links, focus, current nav, "new", 7.1:1 */
+  --accent-warm: #b8651f;   /* DECORATION ONLY (3.7:1): link underlines, the
+                               aria-hidden ↗ arrows, the ~ ornament. Never text
+                               someone has to read */
 
-  --term-bg:     #171614;   /* terminal overlay */
-  --term-fg:     #ece3d1;   /* warmed off-white, champagne-tinted rather than neutral gray */
-  --term-dim:    #857e6c;
-  --term-accent: #e2c99c;   /* NOT a brightened --accent: a bright emerald on near-black
-                                reads as literal green-phosphor "hacker terminal" cliche.
-                                Pulling the terminal's accent from champagne instead --
-                                a soft, pale gold rather than a saturated brass/orange --
-                                ties the border straight back to --bg-desktop's color,
-                                just lightened less than champagne itself so it still
-                                reads as a distinct edge against --term-bg */
-  --term-cursor: #1ab38a;   /* the one deliberate exception -- just the blinking text
-                                caret is a brightened, vivid version of --accent's hue.
-                                A single small green blink reads as a classic-terminal
-                                wink rather than the cliche a whole green UI would be;
-                                --accent itself is too dark to be visible as a caret on
-                                --term-bg (it was tuned for the light paper) */
+  /* the homepage sky window (src/lib/tokyo-sky.ts reads these) */
+  --sky-ink:        #173a2c;
+  --sky-night:      #1e3128;
+  --sky-roof-night: #0c1611;
+  --sky-glow:       #3b4a35;
+  --sky-amber:      #df9a3c;
+  --sky-moon:       #f3e7c4;
+  --sky-moon-rim:   #6b7a68;
+
+  /* the terminal: the same notebook, at night */
+  --term-bg:     #132019;   /* forest night */
+  --term-fg:     #efe6cf;   /* 13.5:1 on --term-bg */
+  --term-dim:    #8fa394;   /* 6.3:1 */
+  --term-line:   #22362b;   /* title bar rule */
+  --term-prompt: #e0a458;   /* 7.7:1 */
+  --term-ok:     #7fd6ae;
+  --term-err:    #e8977a;
+  --term-cursor: #4fd1a1;
+  --term-scrim:  rgb(29 43 32 / 0.16);
 }
 
 /*
- * Previous default (2026-09-14 -- 2026-09-27): a cool teal accent on a
- * warm paper / cool-gray desktop. Kept here, unwired, as the values to
- * reach for if/when this becomes a selectable second theme rather than
- * a replacement. Not an active [data-theme] block -- no switcher exists
- * yet, this is just so the exact values aren't lost.
+ * Previous default, "emerald ink" (2026-09-28 -- 2026-12): a framed,
+ * all-mono window on a dotted champagne desktop. Kept unwired, so the
+ * exact values aren't lost.
+ *
+ * --bg:           #f3efe7;
+ * --bg-desktop:   #f8e7c9;
+ * --rule-desktop: #e6d3a3;
+ * --fg:        #1a1917;
+ * --fg-dim:    #6b6864;
+ * --rule:      #d9d4c8;
+ * --accent:    #064e3b;
+ * --term-bg:     #171614;
+ * --term-fg:     #ece3d1;
+ * --term-dim:    #857e6c;
+ * --term-accent: #e2c99c;
+ * --term-cursor: #1ab38a;
+ *
+ * And before that (2026-09-14 -- 2026-09-27), a cool teal:
  *
  * --bg:           #fbfaf8;
  * --bg-desktop:   #e7e8e6;

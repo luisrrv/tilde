@@ -2,6 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import { supabase } from '../../lib/supabase';
 import { renderMarkdown } from '../../lib/markdown';
+import Row from '../../components/Row.astro';
 
 interface LogRow {
   slug: string;
@@ -35,51 +36,37 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', {
 ---
 
 <Base title="log — ~luis" description="Short, chronological notebook entries.">
-  <h1>log</h1>
+  <Row><h1 class="page-title">log</h1></Row>
 
   {entries.length === 0 && (
-    <p class="meta">nothing published yet.</p>
+    <Row><p class="meta">nothing published yet.</p></Row>
   )}
 
   {entries.map((entry, i) => (
     <>
-      <article class="log-entry">
-        {/* the whole header line is the way into the entry's own page:
-            stays grey like other metadata, only the → carries the accent */}
-        <p class="meta">
-          <a class="entry-link" href={`/log/${entry.slug}/`}>
-            <time datetime={entry.created_at}>{dateFormatter.format(new Date(entry.created_at))}</time>{entry.title && <> — {entry.title}</>} <span class="entry-arrow" aria-hidden="true">&rarr;</span>
-          </a>
-        </p>
-        <div class="log-body" set:html={renderMarkdown(entry.body)} />
-        {entry.tags.length > 0 && (
-          <p class="meta log-tags">{entry.tags.map((t) => `#${t}`).join(' ')}</p>
-        )}
-      </article>
-      {i < entries.length - 1 && <div class="ascii-rule"></div>}
+      <Row>
+        {/* the date is the way into the entry's own page: grey like the
+            other margin notes, only the → carries the accent */}
+        <span slot="note"><a class="entry-link" href={`/log/${entry.slug}/`}><time datetime={entry.created_at}>{dateFormatter.format(new Date(entry.created_at))}</time> <span class="entry-arrow" aria-hidden="true">&rarr;</span></a></span>
+        {entry.tags.length > 0 && <span slot="note">{entry.tags.map((t) => `#${t}`).join(' ')}</span>}
+        <article class="log-entry">
+          {entry.title && <h2><a class="title-link" href={`/log/${entry.slug}/`}>{entry.title}</a></h2>}
+          <div class="log-body" set:html={renderMarkdown(entry.body)} />
+        </article>
+      </Row>
+      {i < entries.length - 1 && <div class="orn" aria-hidden="true">~</div>}
     </>
   ))}
 </Base>
 
 <style>
-  .log-entry {
-    margin-bottom: 1.5em;
+  .page-title {
+    margin-bottom: 2.2rem;
   }
-  .log-body :global(p:last-child) {
-    margin-bottom: 0.25em;
-  }
-  .entry-link {
-    color: var(--fg-dim);
+  .log-entry h2 {
+    margin-bottom: 0.5rem;
   }
   .entry-arrow {
     color: var(--accent);
-  }
-  .entry-link:hover,
-  .entry-link:focus-visible {
-    color: var(--accent);
-    text-decoration-color: currentColor;
-  }
-  .log-tags {
-    margin-top: 0.5em;
   }
 </style>

@@ -1,8 +1,10 @@
 ---
 import Base from '../layouts/Base.astro';
+import Row from '../components/Row.astro';
 ---
 
 <Base title="404 — ~luis" description="This page doesn't exist.">
+<Row>
   <h1>404</h1>
 
   <p>this page doesn't exist. it might never have.</p>
@@ -20,11 +22,12 @@ import Base from '../layouts/Base.astro';
 <span class="branch" aria-hidden="true">└── </span>???   <span class="here"><span aria-hidden="true">&larr; </span>you are here</span></pre>
   </nav>
 
-  <p class="meta">lost? press <code>~</code> (or tap <code>[ ? ]</code>) and try `random`.</p>
+  <p class="meta">lost? press <code>~</code> (or tap <code>[ ~ ]</code>) and try `random`.</p>
+</Row>
 
-  <div class="ascii-rule"></div>
+  <div class="orn" aria-hidden="true">~</div>
 
-  <p class="meta">no analytics. no cookies. no record of you having tried.</p>
+  <Row><p class="meta">no analytics. no cookies. no record of you having tried.</p></Row>
 </Base>
 
 <style>
@@ -32,6 +35,9 @@ import Base from '../layouts/Base.astro';
     margin: 1.5em 0;
     font-size: var(--text-base);
     line-height: var(--leading-body);
+  }
+  .tree a {
+    color: var(--ink);
   }
   .branch {
     color: var(--fg-dim);

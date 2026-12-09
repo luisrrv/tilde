@@ -66,7 +66,36 @@
 </style>
 
 <script>
-  import { tokyoStatus, glyphJokes, type TokyoStatus } from '../lib/tokyo-status';
+  import { tokyoStatus, tokyoClock, glyphJokes, type TokyoStatus } from '../lib/tokyo-status';
+  import { paintSky, moonPhase } from '../lib/tokyo-sky';
+
+  // ---- the sky window (homepage): painted here, with the same clock ----
+  // Repainted only when the 10-minute bucket changes (the sun barely moves
+  // in between), when the tab comes back, and when its size changes.
+  const sky = document.querySelector<HTMLCanvasElement>('[data-sky]');
+  if (sky) {
+    let painted = '';
+    const paintNow = (force = false) => {
+      const now = new Date();
+      const { hour, minute } = tokyoClock(now);
+      const key = `${hour}:${Math.floor(Number(minute) / 10)}`;
+      if (!force && key === painted) return;
+      painted = key;
+      paintSky(sky, hour + Number(minute) / 60, moonPhase(now));
+      sky.classList.add('is-painted');
+    };
+    paintNow(true);
+    window.setInterval(() => paintNow(), 30_000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') paintNow();
+    });
+    // and whenever the window's drawn size changes (phone vs wide layout,
+    // rotation, or a first layout that happened before the width was known)
+    const sized = new ResizeObserver(() => {
+      if (sky.clientWidth && Math.round(sky.clientWidth / 2) !== sky.width) paintNow(true);
+    });
+    sized.observe(sky);
+  }
 
   const GREETING_HOLD_MS = 1300; // greeting cursor blinks this long before handing off
   const HANDOFF_PAUSE_MS = 450;  // cursor sits at the start of the status line

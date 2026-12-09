@@ -1,9 +1,42 @@
 /*
- * Base element styles and the type scale built from tokens.css.
- * Every value here reads a token — no raw hex, no one-off sizes.
+ * Base element styles, the page grid and the type scale built from
+ * tokens.css. Every value here reads a token — no raw hex.
  */
 
 @import './tokens.css';
+
+/* ---- fonts: self-hosted Latin subsets, licences in public/fonts ---- */
+@font-face {
+  font-family: "Figtree";
+  src: url("/fonts/figtree-latin.woff2") format("woff2");
+  font-weight: 400 600; /* one variable file covers both weights */
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Newsreader";
+  src: url("/fonts/newsreader-500-latin.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Newsreader";
+  src: url("/fonts/newsreader-400-italic-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/ibm-plex-mono-400-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
 
 *,
 *::before,
@@ -13,124 +46,122 @@
 
 html {
   color-scheme: light;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
   background: var(--bg);
   color: var(--fg);
-  font-family: var(--font);
+  font-family: var(--font-body);
   font-size: var(--text-base);
   line-height: var(--leading-body);
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
 
-/* the "desktop": a slightly different, subtly dotted surface behind
-   the window, so the window reads as a surface sitting on top of
-   something rather than just... more white page. Present at every
-   width -- even on a phone there's a sliver of it around the edges. */
-body {
-  background-color: var(--bg-desktop);
-  background-image: radial-gradient(var(--rule-desktop) 1px, transparent 1px);
-  background-size: 22px 22px;
+/* ---- the page grid ----
+   Four tracks: flexible | margin notes | text | flexible. Header, main and
+   footer each use it, so the wordmark, the margin notes and the text all
+   line up. The grid element itself is set in the body font, so the 66ch
+   text track is measured in the font it holds. Below 900px it folds into
+   one column and the margin notes become a single line above their text. */
+.grid {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) var(--margin-col) minmax(0, var(--measure)) minmax(0, 1fr);
+  column-gap: var(--col-gap);
+  align-content: start; /* a short page's rows don't stretch to fill main */
+  padding-inline: var(--gutter);
+  font-family: var(--font-body);
 }
 
-/* the "window": a small margin on every side, always, so the frame
-   and the desktop behind it are visible even on a phone -- just at a
-   smaller scale than desktop. `width: min(...)` (rather than
-   max-width) is what keeps a real gap on narrow screens too: max-width
-   alone only bites once the viewport exceeds it, but this shrinks the
-   box itself by the margin at every width, then caps it at --measure
-   once there's room to spare.
-
-   It's a flex column with a height floor at every width, not just
-   above the breakpoint: a short page (a single short log entry, say)
-   would otherwise leave the window itself short, with the footer
-   sitting right under the content instead of anchored to the bottom
-   of the window -- which reads as broken on a tall phone screen. Below
-   the breakpoint this is a *minimum*, so a long page still grows the
-   window (and the whole page still scrolls normally); above it, the
-   media query pins an exact height instead. */
-.page-frame {
-  width: min(calc(100% - 24px), var(--measure));
-  min-height: calc(100vh - 24px);
-  margin: 12px auto;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg); /* the "paper", opaque over the dotted desktop */
-  border: 1px solid var(--fg);
-  box-shadow: 6px 6px 0 var(--fg);
+.row {
+  display: contents;
 }
 
-.page-frame main {
-  flex: 1;
+/* a margin note: right-aligned mono beside its text; each item a line */
+.note {
+  grid-column: 2;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--fg-dim);
+  padding-top: 0.35em;
+  min-width: 0;
+  overflow-wrap: anywhere; /* a long tag wraps inside the margin column */
 }
 
-.page-frame .site-header,
-.page-frame footer {
-  flex: none;
+.note > * {
+  display: block;
+  margin-bottom: 0.3rem;
 }
 
-@media (min-width: 600px) {
-  /* above this width the window locks to the viewport and only its
-     own content scrolls -- like a real terminal window. Below it, the
-     frame is just decoration on top of an otherwise normal, scrolling
-     page (mobile viewport-height quirks make the locked version more
-     trouble than it's worth at that size).
+.note a {
+  color: var(--fg-dim);
+  text-decoration: none;
+}
 
-     body becomes a (row-direction, NOT column) flex container so the
-     frame can be centered vertically too -- margin:auto only centers
-     horizontally in normal flow, vertical auto-margins need a flex/grid
-     parent. Row direction on purpose: a column body previously broke
-     horizontal centering (it disables the stretch that made the child's
-     shrink-to-fit width sit in the middle); row + explicit align/justify
-     avoids that regression while still centering on both axes. */
-  html, body {
-    height: 100%;
-    overflow: hidden;
+.note a:hover,
+.note a:focus-visible {
+  color: var(--accent);
+}
+
+.text {
+  grid-column: 3;
+  min-width: 0;
+  overflow-wrap: anywhere; /* a long URL or word never widens the page */
+}
+
+@media (max-width: 899px) {
+  .grid {
+    display: block;
   }
 
-  body {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  .note {
+    text-align: left;
+    padding-top: 0;
+    margin-bottom: 0.35rem;
   }
 
-  .page-frame {
+  .note:empty {
+    display: none;
+  }
+
+  .note > * {
+    display: inline;
     margin: 0;
-    min-height: 0; /* the mobile floor no longer applies -- height below is exact */
-    /* same shape as --measure capping the width: fill the viewport (minus
-       the same breathing room as before) up to a point, then stop growing
-       -- so on a very tall screen the window doesn't stretch into one
-       giant pane, it just sits centered with desktop visible above/below. */
-    height: min(calc(100vh - 5rem - 2px), var(--terminal-max-height));
-    overflow: hidden; /* the window's own edges stay put; only main scrolls */
   }
 
-  .page-frame main {
-    overflow-y: auto;
-    min-height: 0; /* flex items default to a content-based min-height, which
-                       can stop overflow-y:auto from ever engaging -- pin it
-                       to 0 so main always shrinks to the space it's given
-                       instead of pushing .page-frame taller than its cap */
+  .note > * + *::before {
+    content: "·";
+    content: "·" / "";
+    margin-inline: 0.5em;
+    color: var(--fg-dim);
   }
 }
 
-/* the inner text inset, applied per-section (not on .page-frame itself)
-   so the header's background can still span edge-to-edge like a
-   titlebar while body text stays comfortably inset */
-.measure {
-  padding-inline: 1.25rem;
-}
-
+/* ---- type ---- */
 h1, h2, h3, h4, h5, h6 {
-  margin: 0 0 0.75em;
-  font-size: var(--text-lg);
-  font-weight: 400;
+  margin: 0 0 0.6em;
+  font-family: var(--font-head);
+  font-weight: 500;
   line-height: var(--leading-tight);
-  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+h1 {
+  font-size: var(--text-h1);
+  letter-spacing: -0.01em;
+  margin-bottom: 0.35em;
+}
+
+h2 {
+  font-size: var(--text-h2);
 }
 
 p {
@@ -138,54 +169,112 @@ p {
 }
 
 a {
-  color: var(--fg);
+  color: inherit;
   text-decoration: underline;
-  text-decoration-color: var(--rule);
-  text-underline-offset: 0.15em;
+  text-decoration-color: var(--accent-warm);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
 }
 
 a:hover,
 a:focus-visible {
   color: var(--accent);
-  text-decoration-color: currentColor;
 }
 
-/* inside a log entry's own markdown content, the accent shows up
-   unprompted rather than only on hover -- links read as accent-colored
-   from the start, and a <s> strikeout (used a lot in log entries for
-   the "correcting myself" bit) gets an accent-colored line instead of
-   inheriting plain --fg, so the one accent color threads through the
-   actual writing, not just the site chrome around it */
+/* the page's subline under an h1 ("what i'm up to, roughly.") */
+.subline {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--fg-dim);
+  margin-bottom: 2.6rem;
+}
+
+small,
+.meta {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--fg-dim);
+}
+
+/* an accent link in the mono voice: "more logs →", "← older" */
+.meta-link {
+  color: var(--accent);
+  text-underline-offset: 0.3em;
+}
+
+.sep {
+  margin-inline: 0.5em;
+}
+
+/* the one ornament: a single amber tilde where a section changes */
+.orn {
+  grid-column: 3;
+  margin-block: 2.4rem;
+  font-family: var(--font-mono);
+  font-size: 1.125rem;
+  line-height: 1;
+  color: var(--accent-warm);
+}
+
+/* a heading that is a link: ink, no underline, accent on hover */
+.title-link {
+  text-decoration: none;
+}
+
+/* the quiet "#" that links to a section or item on the same page */
+.anchor-link {
+  color: var(--fg-dim);
+  text-decoration: none;
+}
+
+/* the ↗ that marks a link leaving the site (always aria-hidden) */
+.out-arrow {
+  color: var(--accent-warm);
+}
+
+/* a plain hairline, for /admin's sections */
+hr,
+.ascii-rule {
+  border: none;
+  border-top: 1px solid var(--rule);
+  margin: 2em 0;
+}
+
+/* ---- inside log entries (and lab stories) ---- */
 .log-body a {
   color: var(--accent);
-  text-decoration-color: var(--accent);
+  font-weight: 600;
+  text-decoration-color: var(--accent-warm);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
 }
 
 .log-body s,
 .log-body del {
+  color: var(--fg-dim);
   text-decoration-color: var(--accent);
 }
 
-/* <mark> as a quiet accent outline rather than the default yellow
-   highlighter-pen fill -- a filled block of color would compete with
-   the one accent used everywhere else. Text color stays --fg (not
-   accent) so it doesn't read as a link, just a boxed annotation */
+/* <mark> as a quiet accent outline, not a highlighter fill: a boxed
+   annotation in the mono voice, not a link */
 .log-body mark {
   background: none;
   color: inherit;
   border: 1px solid var(--accent);
   border-radius: 2px;
   padding: 0 0.2em;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 
-/* click-to-reveal: the browser's heavy ▶ swapped for a small accent
-   marker hanging in the left margin, so the summary text (wrapped
-   lines included) and the revealed text below it share one left edge */
+/* click-to-reveal: a small accent marker hanging in the left margin, so
+   the summary text (wrapped lines included) and the revealed text below
+   it share one left edge. em, not ch: the body font is proportional */
 .log-body details {
   margin: 0 0 1em;
-  padding-left: 2ch;
+  padding-left: 1.5em;
 }
 
 .log-body summary {
@@ -201,8 +290,9 @@ a:focus-visible {
   content: "+";
   content: "+" / ""; /* decorative: open/closed is already announced */
   display: inline-block;
-  width: 2ch;
-  margin-left: -2ch;
+  width: 1.5em;
+  margin-left: -1.5em;
+  font-family: var(--font-mono);
   color: var(--accent);
 }
 
@@ -219,9 +309,6 @@ a:focus-visible {
   color: var(--accent);
 }
 
-/* a quoted line gets the accent as a left border/margin note, the way
-   you'd underline a passage in a physical notebook -- text itself
-   stays dim, same treatment as other metadata-ish text on the page */
 .log-body blockquote {
   margin: 1em 0;
   padding-left: 1em;
@@ -229,40 +316,30 @@ a:focus-visible {
   color: var(--fg-dim);
 }
 
-.log-body blockquote p:last-child {
+.log-body blockquote p:last-child,
+.log-body > :last-child {
   margin-bottom: 0;
+}
+
+code,
+pre {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+pre {
+  overflow-x: auto;
+  overflow-wrap: normal;
 }
 
 a:focus-visible,
 summary:focus-visible,
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-small,
-.meta {
-  font-size: var(--text-sm);
-  color: var(--fg-dim);
-}
-
-/* One divider style everywhere except the header's own border -- a
-   real border (not literal dash characters, so it always spans the
-   container's full width, whatever that width is) */
-hr,
-.rule,
-.ascii-rule {
-  border: none;
-  border-top: 1px dashed var(--rule);
-  margin: 2em 0;
-}
-
-code,
-pre {
-  font-family: var(--font);
-  font-size: var(--text-sm);
 }
 
 ::selection {

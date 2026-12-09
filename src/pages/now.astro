@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import { supabase } from '../lib/supabase';
+import Row from '../components/Row.astro';
 
 interface NowRow {
   key: string;
@@ -39,28 +40,25 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', {
 ---
 
 <Base title="now — ~luis" description="What I'm currently up to.">
-  <h1>now</h1>
-  <p class="meta">what i'm up to, roughly.</p>
+  <Row>
+    <h1>now</h1>
+    <p class="subline">what i'm up to, roughly.</p>
+    <p class="meta" id="now-empty" style={fields.length === 0 ? '' : 'display:none;'}>
+      nothing current to report right now.
+    </p>
+  </Row>
 
-  <div class="ascii-rule"></div>
-
-  <p class="meta" id="now-empty" style={fields.length === 0 ? '' : 'display:none;'}>
-    nothing current to report right now.
-  </p>
-
+  {/* each field is a grid row: the label and its age in the margin, the
+      value as the text. The script below swaps the date for "2w ago"; the
+      title keeps the real date */}
   <dl class="now-list" id="now-list">
     {fields.map((field) => (
-      <div class="now-field" data-updated={field.updated_at}>
-        {/* the date rides on the label line, so the value is the only dark
-            text in a field (and the <dl> only holds <dt>/<dd>). The script
-            below swaps the text for "2w ago"; the title keeps the real date */}
-        <dt>
-          {field.key}<span class="sep" aria-hidden="true">&middot;</span><time
+      <div class="row now-field" data-updated={field.updated_at}>
+        <dt class="note"><span>{field.key}</span><span><time
             datetime={field.updated_at}
             title={dateFormatter.format(new Date(field.updated_at))}
-          >{dateFormatter.format(new Date(field.updated_at))}</time>
-        </dt>
-        <dd>{field.value}</dd>
+          >{dateFormatter.format(new Date(field.updated_at))}</time></span></dt>
+        <dd class="text">{field.value}</dd>
       </div>
     ))}
   </dl>
@@ -114,22 +112,31 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', {
 </script>
 
 <style>
+  /* the list keeps a real box (so it stays a list for screen readers) and
+     lines its rows up with the page grid as a subgrid over the margin-note
+     and text tracks */
   .now-list {
+    grid-column: 2 / 4;
+    display: grid;
+    grid-template-columns: subgrid;
+    align-content: start;
     margin: 0;
   }
-  .now-field {
-    margin-bottom: 1.5em;
+  .now-list :global(.note) {
+    grid-column: 1;
+  }
+  .now-list :global(.text) {
+    grid-column: 2;
+  }
+  @media (max-width: 899px) {
+    .now-list {
+      display: block;
+    }
   }
   .now-field dt {
-    font-size: var(--text-sm);
-    color: var(--fg-dim);
     text-transform: lowercase;
   }
   .now-field dd {
-    margin: 0.15em 0 0.25em;
-    font-size: var(--text-base);
-  }
-  .sep {
-    margin-inline: 0.5em;
+    margin: 0 0 1.9rem;
   }
 </style>

@@ -4,6 +4,7 @@ import { STUFF_CATEGORIES } from '../../lib/stuff-categories';
 ---
 
 <Base title="admin — ~luis" description="Private publishing interface.">
+<div class="text">
   <p class="meta">admin</p>
 
   <div id="admin-status" class="meta">checking session…</div>
@@ -226,6 +227,7 @@ import { STUFF_CATEGORIES } from '../../lib/stuff-categories';
       <ul id="stuff-list" class="plain-list"></ul>
     </div>
   </section>
+</div>
 </Base>
 
 <script>
@@ -1429,7 +1431,7 @@ import { STUFF_CATEGORIES } from '../../lib/stuff-categories';
   .field select,
   .field textarea {
     width: 100%;
-    font-family: var(--font);
+    font-family: var(--font-mono);
     font-size: var(--text-base);
     color: var(--fg);
     background: var(--bg);
@@ -1477,7 +1479,7 @@ import { STUFF_CATEGORIES } from '../../lib/stuff-categories';
     flex-wrap: wrap;
   }
   button {
-    font-family: var(--font);
+    font-family: var(--font-mono);
     font-size: var(--text-sm);
     color: var(--fg);
     background: var(--bg);
@@ -1535,7 +1537,7 @@ import { STUFF_CATEGORIES } from '../../lib/stuff-categories';
     width: 100%;
     text-align: left;
     margin-bottom: 0.35em;
-    font-family: var(--font);
+    font-family: var(--font-mono);
     font-size: var(--text-sm);
     color: var(--fg);
     background: var(--bg);

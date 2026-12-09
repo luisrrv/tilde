@@ -1,0 +1,19 @@
+---
+// One line of the page grid (global.css): a mono margin note beside a
+// piece of text. Pass the note as separate elements with slot="note"
+// (each becomes its own line on wide screens, and one " · "-joined line
+// on phones); the default slot is the text.
+//
+//   <Row>
+//     <span slot="note">2026-12-09</span>
+//     <span slot="note">#life #dev</span>
+//     <p>…</p>
+//   </Row>
+interface Props {
+  class?: string;
+  id?: string;
+}
+const { class: cls, id } = Astro.props;
+---
+
+<div class="row"><div class="note"><slot name="note" /></div><div class:list={['text', cls]} id={id}><slot /></div></div>

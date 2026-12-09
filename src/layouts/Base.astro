@@ -48,6 +48,8 @@ const randomPaths = await getRandomPaths();
     <meta name="darkreader-lock" />
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {/* the body face only: headings and mono can swap in a beat later */}
+    <link rel="preload" href="/fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="canonical" href={canonicalUrl} />
 
     <meta property="og:type" content="website" />
@@ -66,135 +68,136 @@ const randomPaths = await getRandomPaths();
     there's a sitemap, for what it's worth. /sitemap.html
   -->
   <body>
-    <div class="page-frame">
-      <header class="site-header measure">
-        <a href="/" class="wordmark" aria-label="home">~</a>
-        <nav>
-          <a href="/log/" aria-current={navCurrent('/log/')}>log</a>
-          <a href="/now/" aria-current={navCurrent('/now/')}>now</a>
-          <a href="/stuff/" aria-current={navCurrent('/stuff/')}>stuff</a>
-          <a href="/lab/" aria-current={navCurrent('/lab/')}>lab</a>
-        </nav>
-        <button
-          type="button"
-          id="terminal-toggle"
-          class="help-tap"
-          aria-label="open terminal"
-          title="~ works too, if you have a keyboard"
-        >
-          [ ? ]
-        </button>
-      </header>
+    <header class="topbar">
+      <div class="top grid">
+        <a href="/" class="wordmark" aria-label="home">~luis</a>
+        <div class="top-nav">
+          <nav>
+            <a href="/log/" aria-current={navCurrent('/log/')}>log</a>
+            <a href="/now/" aria-current={navCurrent('/now/')}>now</a>
+            <a href="/stuff/" aria-current={navCurrent('/stuff/')}>stuff</a>
+            <a href="/lab/" aria-current={navCurrent('/lab/')}>lab</a>
+          </nav>
+          <button
+            type="button"
+            id="terminal-toggle"
+            class="help-tap"
+            aria-label="open terminal"
+            title="~ works too, if you have a keyboard"
+          >
+            [ ~ ]
+          </button>
+        </div>
+      </div>
+    </header>
 
-      <main class="measure" tabindex="-1">
-        <slot />
-      </main>
+    <main class="grid" tabindex="-1">
+      <slot />
+    </main>
 
-      <footer class="measure site-footer">
-        <p class="meta last-updated">last updated: {buildDate}</p>
-      </footer>
-    </div>
+    <footer class="grid site-footer">
+      <p class="text meta last-updated">last updated: {buildDate}</p>
+    </footer>
 
     <div id="terminal-overlay" class="terminal-overlay" hidden data-random-paths={JSON.stringify(randomPaths)}>
       <div class="terminal-box" role="dialog" aria-label="terminal">
-        <p class="terminal-hint" id="terminal-greeting"></p>
-        <p class="terminal-hint">type `help`.</p>
-        <div class="terminal-line">
-          <span class="terminal-prompt">user@rodluis:~$</span>
-          <input
-            type="text"
-            id="terminal-input"
-            class="terminal-input"
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck="false"
-            aria-label="terminal command input"
-          />
+        <div class="terminal-bar">
+          <span class="terminal-home" aria-hidden="true">~</span>
+          <span class="terminal-clock" id="terminal-clock"></span>
+          <button type="button" class="terminal-close" id="terminal-close" aria-label="close terminal">esc &times;</button>
         </div>
-        <pre id="terminal-output" class="terminal-output" aria-live="polite"></pre>
+        <div class="terminal-body" id="terminal-body">
+          <p class="terminal-hint" id="terminal-greeting"></p>
+          <p class="terminal-hint">type `help`.</p>
+          <div class="terminal-line">
+            <span class="terminal-prompt">user@rodluis:~$</span>
+            <input
+              type="text"
+              id="terminal-input"
+              class="terminal-input"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              aria-label="terminal command input"
+            />
+          </div>
+          <pre id="terminal-output" class="terminal-output" aria-live="polite"></pre>
+        </div>
       </div>
     </div>
   </body>
 </html>
 
 <style>
-  /* mirrors .site-header: same vertical padding and line-box height,
-     with the rule on the opposite edge -- a status bar to its titlebar */
-  .site-footer {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    padding-block: 1rem;
-    margin-top: 2rem;
-    border-top: 1px solid var(--fg);
+  /* the top bar sits on the page grid: the wordmark in the margin-note
+     column, the nav on the text column, a hairline under the whole width */
+  .topbar {
+    border-bottom: 1px solid var(--rule);
   }
 
-  .last-updated {
-    margin: 0;
-    /* same line height as the header's ~ wordmark (its tallest item),
-       so both bars come out the same height */
-    line-height: calc(var(--text-lg) * var(--leading-body));
+  .top {
+    align-items: baseline;
+    padding-block: 1.4rem 1.1rem;
   }
 
-  /* No font-size here: .measure's 64ch must compute against the same
-     font-size as the body content div below it, or the two boxes'
-     "same 64ch" resolve to different pixel widths and their edges
-     stop lining up. The smaller size lives on the specific children
-     that should read small instead. */
-  .site-header {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    padding-block: 1rem;
-    margin-bottom: 2rem;
-    background: var(--bg);
-    border-bottom: 1px solid var(--fg);
-  }
-
-  .site-header .wordmark {
-    font-size: var(--text-lg);
+  .wordmark {
+    grid-column: 2;
+    justify-self: end;
+    font-family: var(--font-head);
+    font-style: italic;
+    font-weight: 400;
+    font-size: 1.4375rem;
+    line-height: 1;
+    color: var(--ink);
     text-decoration: none;
   }
 
-  .site-header nav {
+  .top-nav {
+    grid-column: 3;
     display: flex;
-    gap: 0.85rem;
-    margin-right: auto;
-    font-size: var(--text-sm);
+    align-items: baseline;
+    gap: 1.2rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-nav);
   }
 
-  /* bigger tap targets (~31px tall) with no layout change: the
-     negative margin cancels the padding, so the header (and the footer
-     that mirrors it) keeps its exact height */
-  .site-header nav a {
-    padding-block: 0.3rem;
-    margin-block: -0.3rem;
+  .top-nav nav {
+    display: flex;
+    gap: 1.2rem;
   }
 
-  /* you are here: accent, no underline -- quiet, like a highlighted
-     entry in a terminal menu */
-  .site-header nav a[aria-current] {
+  /* bigger tap targets with no layout change: the negative margin
+     cancels the padding */
+  .top-nav nav a {
+    padding-block: 0.4rem;
+    margin-block: -0.4rem;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .top-nav nav a:hover,
+  .top-nav nav a:focus-visible {
     color: var(--accent);
-    text-decoration: none;
   }
 
-  /* focused only to receive scroll keys (see the script), never via Tab */
-  main:focus {
-    outline: none;
+  /* you are here: accent, with the warm underline */
+  .top-nav nav a[aria-current] {
+    color: var(--accent);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-warm);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 6px;
   }
 
   .help-tap {
+    margin-left: auto;
     font: inherit;
-    font-size: var(--text-sm);
     color: var(--fg-dim);
     background: none;
     border: none;
     cursor: pointer;
-    padding: 0.3rem 0; /* tap target, cancelled by the margin as on nav */
-    margin-block: -0.3rem;
+    padding: 0.4rem 0;
+    margin-block: -0.4rem;
   }
 
   .help-tap:hover,
@@ -202,44 +205,158 @@ const randomPaths = await getRandomPaths();
     color: var(--accent);
   }
 
+  @media (max-width: 899px) {
+    .top {
+      padding-block: 1rem 0.5rem;
+    }
+
+    .wordmark {
+      display: inline-block;
+      margin-bottom: 0.35rem;
+    }
+
+    .top-nav nav a {
+      padding-block: 0.55rem;
+      margin-block: -0.55rem;
+    }
+  }
+
+  main {
+    flex: 1;
+    padding-block: 3.2rem 1rem;
+  }
+
+  @media (max-width: 899px) {
+    main {
+      padding-block: 1.8rem 1rem;
+    }
+  }
+
+  /* main is only ever focused by a skip link or script, never by Tab */
+  main:focus {
+    outline: none;
+  }
+
+  .site-footer {
+    padding-block: 3rem 2.5rem;
+  }
+
+  .last-updated {
+    margin: 0;
+  }
+
+  /* ---- the terminal: the notebook at night, dropping in from the top
+     like a game console (it's the ~ key, after all). A top sheet also
+     stays clear of a phone's keyboard, which comes up from below. ---- */
   .terminal-overlay {
     position: fixed;
-    inset: auto 0 0 0;
-    display: flex;
-    justify-content: center;
-    /* same side gap as the window (.page-frame's 24px), so the two line up */
-    padding: 1rem 12px;
-    pointer-events: none;
+    inset: 0;
     z-index: 50;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: max(14px, env(safe-area-inset-top));
+    background: var(--term-scrim);
+    /* the scrim is only a tint: a click outside the sheet still reaches the
+       page under it (the pointerdown handler closes the terminal first),
+       so it goes where you clicked */
+    pointer-events: none;
   }
 
   .terminal-overlay[hidden] {
     display: none;
   }
 
-  .terminal-overlay:not([hidden]) {
-    pointer-events: auto;
-  }
-
-  /* font-size stays at body size here so --measure (64ch) resolves to the
-     same width as the window above; the text inside is set small below */
   .terminal-box {
-    width: 100%;
-    max-width: var(--measure);
+    pointer-events: auto;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(820px, calc(100vw - 2rem));
+    height: min(46dvh, 440px);
     background: var(--term-bg);
     color: var(--term-fg);
-    padding: 0.85rem 1rem;
-    font-size: var(--text-base);
-    border: 1px solid var(--term-accent); /* a dark shadow reads as mud
-                                               against the already-dark box,
-                                               so no shadow here -- the
-                                               brightened accent border alone
-                                               gives it a crisp, visible edge */
+    border-radius: 12px;
+    box-shadow: 0 18px 50px var(--term-scrim), 0 4px 14px var(--term-scrim);
+    font-family: var(--font-mono);
+    font-size: var(--text-nav);
+    line-height: 1.5;
+    animation: terminal-drop 180ms ease-out;
   }
 
-  .terminal-hint,
-  .terminal-line {
+  /* a dithered fringe under the sheet's bottom edge */
+  .terminal-box::after {
+    content: "";
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: -9px;
+    height: 9px;
+    background-image: radial-gradient(var(--term-bg) 0.9px, transparent 1.1px);
+    background-size: 4px 3px;
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  @keyframes terminal-drop {
+    from { transform: translateY(-110%); }
+    to { transform: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .terminal-box {
+      animation: none;
+    }
+  }
+
+  @media (max-width: 599px) {
+    .terminal-overlay {
+      padding-top: max(8px, env(safe-area-inset-top));
+    }
+
+    .terminal-box {
+      width: calc(100vw - 16px);
+      height: min(52dvh, 420px);
+      border-radius: 14px;
+    }
+  }
+
+  .terminal-bar {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.55rem 1rem;
+    border-bottom: 1px solid var(--term-line);
+    color: var(--term-dim);
     font-size: var(--text-sm);
+  }
+
+  .terminal-home {
+    color: var(--term-fg);
+  }
+
+  .terminal-close {
+    margin-left: auto;
+    padding: 0.3rem 0.1rem;
+    margin-block: -0.3rem;
+    font: inherit;
+    color: var(--term-dim);
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
+  .terminal-close:hover,
+  .terminal-close:focus-visible {
+    color: var(--term-fg);
+  }
+
+  .terminal-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.8rem 1rem 1rem;
   }
 
   .terminal-hint {
@@ -258,12 +375,13 @@ const randomPaths = await getRandomPaths();
   }
 
   .terminal-prompt {
-    color: var(--term-dim);
-    white-space: nowrap; /* "user@rodluis:~$" shouldn't wrap onto its own line at narrow widths */
+    color: var(--term-prompt);
+    white-space: nowrap; /* "user@rodluis:~$" shouldn't wrap onto its own line */
   }
 
   .terminal-input {
     flex: 1;
+    min-width: 0;
     background: none;
     border: none;
     color: var(--term-fg);
@@ -271,12 +389,11 @@ const randomPaths = await getRandomPaths();
     caret-color: var(--term-cursor);
   }
 
-  @media (max-width: 599px) {
-    /* iOS Safari auto-zooms the whole page when a focused input's
-       computed font-size is under 16px -- bump just this input up to
-       --text-base there instead of changing the overlay's type scale */
+  /* iOS Safari zooms the whole page when a focused input is under 16px:
+     on touch screens only the input goes up to 16px. Never maximum-scale */
+  @media (pointer: coarse) {
     .terminal-input {
-      font-size: var(--text-base);
+      font-size: 16px;
     }
   }
 
@@ -287,24 +404,25 @@ const randomPaths = await getRandomPaths();
   .terminal-output {
     margin: 0.5em 0 0;
     color: var(--term-fg);
-    font-family: var(--font);
-    font-size: var(--text-sm);
+    font-family: inherit;
+    font-size: inherit;
     white-space: pre-wrap;
-    max-height: 30vh;
-    overflow-y: auto;
   }
 
   .terminal-output:empty {
     display: none;
   }
 
-  /* the `tokyo` scene: small, tight-leaded type so 45 columns fit a phone
-     and the rows touch; never wrapped (a wrapped row breaks the drawing),
-     and the output may grow taller than usual so it doesn't scroll */
-  .terminal-output.has-scene {
-    max-height: 75vh;
+  .terminal-output :global(.term-ok) {
+    color: var(--term-ok);
   }
 
+  .terminal-output :global(.term-err) {
+    color: var(--term-err);
+  }
+
+  /* the `tokyo` scene: small, tight-leaded type so 45 columns fit a phone
+     and the rows touch; never wrapped (a wrapped row breaks the drawing) */
   .terminal-output :global(.scene) {
     display: block;
     margin: 0.35em 0 0.6em;
@@ -316,7 +434,7 @@ const randomPaths = await getRandomPaths();
 
   .terminal-output :global(.scene-lit),
   .terminal-output :global(.scene-sky) {
-    color: var(--term-accent);
+    color: var(--term-prompt);
   }
 
   .terminal-output :global(.scene-unlit),
@@ -373,31 +491,35 @@ const randomPaths = await getRandomPaths();
     markSeen(GREETING_SEEN_KEY);
   }
 
-  // ---- keyboard scrolling ----
-  // Above 600px only <main> scrolls (the window is locked to the
-  // viewport), so Space/PageDown/arrows aimed at <body> would do
-  // nothing until you clicked inside it. Hand those keys to <main>.
-  // Same for a focused header link or [ ? ] (the header can't scroll
-  // either) -- except Space, which has to keep pressing the button.
-  const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
-  const mainEl = document.querySelector<HTMLElement>('main');
-  const headerEl = document.querySelector<HTMLElement>('.site-header');
-  document.addEventListener('keydown', (e) => {
-    if (!mainEl || !SCROLL_KEYS.has(e.key)) return;
-    if (overlay && !overlay.hidden) return; // don't pull focus out of an open terminal
-    const active = document.activeElement;
-    const fromBody = active === document.body;
-    const fromHeader = e.key !== ' ' && !!headerEl?.contains(active);
-    if (!fromBody && !fromHeader) return;
-    mainEl.focus({ preventScroll: true });
-  });
-
   // ---- terminal overlay ----
   const overlay = document.getElementById('terminal-overlay');
   const toggle = document.getElementById('terminal-toggle');
   const input = document.getElementById('terminal-input') as HTMLInputElement | null;
   const output = document.getElementById('terminal-output');
   const greetingLine = document.getElementById('terminal-greeting');
+  const box = overlay?.querySelector<HTMLElement>('.terminal-box');
+  const body = document.getElementById('terminal-body');
+  const clock = document.getElementById('terminal-clock');
+  const closeButton = document.getElementById('terminal-close');
+
+  const tokyoTime = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Tokyo',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+
+  // Phones move the visible area around (the keyboard, a collapsing
+  // address bar): keep the sheet inside what's actually on screen, and
+  // shorter when the keyboard takes space, so the prompt never hides.
+  function fitTerminal() {
+    const vv = window.visualViewport;
+    if (!vv || !box || !overlay || overlay.hidden) return;
+    box.style.marginTop = `${vv.offsetTop}px`;
+    box.style.maxHeight = `${Math.max(160, vv.height - 28)}px`;
+  }
+  window.visualViewport?.addEventListener('resize', fitTerminal);
+  window.visualViewport?.addEventListener('scroll', fitTerminal);
 
   let randomPaths: string[] = [];
   try {
@@ -421,12 +543,14 @@ const randomPaths = await getRandomPaths();
     }
     markSeen(TERMINAL_SEEN_KEY);
     if (output) output.textContent = '';
+    if (clock) clock.textContent = `tokyo ${tokyoTime.format(new Date())}`;
     input.value = '';
     historyIndex = history.length; // ↑ starts from the last command again
+    fitTerminal();
     input.focus();
   }
 
-  // From the keyboard (Escape, `exit`), focus goes back to the [ ? ]
+  // From the keyboard (Escape, `exit`, esc ×), focus goes back to the [ ~ ]
   // that opens the dialog; from a tap outside, it goes where you tapped.
   function closeTerminal(returnFocus = true) {
     if (!overlay || !input) return;
@@ -454,9 +578,11 @@ const randomPaths = await getRandomPaths();
   document.addEventListener('pointerdown', (e) => {
     if (!overlay || overlay.hidden) return;
     const target = e.target as Node;
-    if (overlay.querySelector('.terminal-box')?.contains(target) || toggle?.contains(target)) return;
+    if (box?.contains(target) || toggle?.contains(target)) return;
     closeTerminal(false);
   });
+
+  closeButton?.addEventListener('click', () => closeTerminal());
 
   toggle?.addEventListener('click', () => {
     if (!overlay || overlay.hidden) {
@@ -468,10 +594,17 @@ const randomPaths = await getRandomPaths();
 
   // Shows the command you typed above its output, like a shell would.
   let lastCommand = '';
-  function print(line: string) {
+  function print(line: string, tone?: 'ok' | 'err') {
     if (!output) return;
-    output.classList.remove('has-scene');
-    output.textContent = line ? `$ ${lastCommand}\n${line}` : '';
+    if (!line) {
+      output.textContent = '';
+      return;
+    }
+    const reply = document.createElement('span');
+    if (tone) reply.className = `term-${tone}`;
+    reply.textContent = line;
+    output.replaceChildren(`$ ${lastCommand}\n`, reply);
+    if (body) body.scrollTop = body.scrollHeight;
   }
 
   // `tokyo`: the city scene (built as spans so lit windows, the sun/moon
@@ -505,7 +638,6 @@ const randomPaths = await getRandomPaths();
     const glyph = document.createElement('span');
     glyph.setAttribute('aria-hidden', 'true');
     glyph.textContent = `${s.glyph} `;
-    output.classList.add('has-scene');
     output.replaceChildren(`$ ${lastCommand}\n`, scene, glyph, s.sentence);
   }
 
@@ -524,7 +656,7 @@ const randomPaths = await getRandomPaths();
     if (!target) return go('/');
     if (target === '..') return print("you can't go higher than ~.");
     if (PAGES.includes(target)) return go(`/${target}/`);
-    print(`cd: no such directory: ${arg}`);
+    print(`cd: no such directory: ${arg}`, 'err');
   }
 
   // `cmd` is lowercased for matching; `raw` keeps what was typed, for
@@ -563,7 +695,7 @@ const randomPaths = await getRandomPaths();
 
     switch (cmd) {
       case 'help':
-        print(`${COMMANDS.join('  ')}\n\nprobably writing code that didn't need to exist.`);
+        print(`${COMMANDS.join('  ')}\n\nprobably writing code that didn't need to exist.`, 'ok');
         break;
       case 'log':
         window.location.href = '/log/';
@@ -596,7 +728,7 @@ const randomPaths = await getRandomPaths();
         closeTerminal();
         break;
       default:
-        print(`command not found: ${lastCommand}. type \`help\`.`);
+        print(`command not found: ${lastCommand}. type \`help\`.`, 'err');
     }
   }
 

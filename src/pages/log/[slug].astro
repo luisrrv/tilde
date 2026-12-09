@@ -2,6 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import { supabase } from '../../lib/supabase';
 import { renderMarkdown } from '../../lib/markdown';
+import Row from '../../components/Row.astro';
 
 interface LogRow {
   slug: string;
@@ -63,41 +64,34 @@ const description = entry.body.slice(0, 140);
 ---
 
 <Base title={pageTitle} description={description}>
-  <p class="meta"><a href="/log/">&larr; log</a></p>
+  <Row><span slot="note"><a href="/log/">&larr; log</a></span></Row>
 
-  <article>
-    <p class="meta">
-      <time datetime={entry.created_at}>{dateFormatter.format(new Date(entry.created_at))}</time>
-    </p>
-    {entry.title && <h1>{entry.title}</h1>}
-    <div class="log-body" set:html={renderMarkdown(entry.body)} />
-    {entry.tags.length > 0 && (
-      <p class="meta">{entry.tags.map((t) => `#${t}`).join(' ')}</p>
-    )}
-  </article>
+  <Row>
+    <span slot="note"><time datetime={entry.created_at}>{dateFormatter.format(new Date(entry.created_at))}</time></span>
+    {entry.tags.length > 0 && <span slot="note">{entry.tags.map((t) => `#${t}`).join(' ')}</span>}
+    <article>
+      {/* an untitled entry is headed by its date */}
+      <h1 class="entry-title">{entry.title ?? dateFormatter.format(new Date(entry.created_at))}</h1>
+      <div class="log-body" set:html={renderMarkdown(entry.body)} />
+    </article>
 
-  {(older || newer) && (
-    <>
-      <div class="ascii-rule"></div>
+    {(older || newer) && (
       <nav class="pager meta" aria-label="more log entries">
-        {older ? <a class="pager-link" href={`/log/${older.slug}/`} rel="prev">&larr; older</a> : <span />}
-        {newer && <a class="pager-link" href={`/log/${newer.slug}/`} rel="next">newer &rarr;</a>}
+        {older ? <a class="meta-link" href={`/log/${older.slug}/`} rel="prev">&larr; older</a> : <span />}
+        {newer && <a class="meta-link" href={`/log/${newer.slug}/`} rel="next">newer &rarr;</a>}
       </nav>
-    </>
-  )}
+    )}
+  </Row>
 </Base>
 
 <style>
+  .entry-title {
+    margin-bottom: 1.4rem;
+  }
   /* older on the left, newer on the right */
   .pager {
     display: flex;
     justify-content: space-between;
-  }
-  .pager-link {
-    color: var(--accent);
-  }
-  .pager-link:hover,
-  .pager-link:focus-visible {
-    text-decoration-color: currentColor;
+    margin-top: 2.6rem;
   }
 </style>

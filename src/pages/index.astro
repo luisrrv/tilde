@@ -3,29 +3,33 @@ import Base from '../layouts/Base.astro';
 import { supabase } from '../lib/supabase';
 import { renderMarkdown } from '../lib/markdown';
 import TokyoStatus from '../components/TokyoStatus.astro';
+import Row from '../components/Row.astro';
 
 interface LogRow {
   slug: string;
   title: string | null;
   body: string;
+  tags: string[];
   created_at: string;
 }
 
-// The homepage's only dynamic piece: the single latest published
-// entry, per §5 ("latest log entry") and the §6 tone example. Same
+// The latest published entry, per §5 ("latest log entry"), plus the
+// next two that have a title, listed as "earlier" beside it. Same
 // build-time, RLS-gated read as /log itself.
 const { data, error } = await supabase
   .from('logs')
-  .select('slug, title, body, created_at')
+  .select('slug, title, body, tags, created_at')
   .eq('published', true)
   .order('created_at', { ascending: false })
-  .limit(1);
+  .limit(12);
 
 if (error) {
-  throw new Error(`Failed to fetch latest log for homepage: ${error.message}`);
+  throw new Error(`Failed to fetch logs for homepage: ${error.message}`);
 }
 
-const latest = (data?.[0] ?? null) as LogRow | null;
+const rows = (data ?? []) as LogRow[];
+const latest = rows[0] ?? null;
+const earlier = rows.slice(1).filter((x) => x.title).slice(0, 2);
 
 const dateFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Tokyo',
@@ -37,38 +41,112 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', {
 
 <Base title="~luis" description="Personal site and notebook.">
   {/* hello -> where i am right now -> what i wrote -> bye */}
-  <h1 class="greeting" data-greeting data-return="hello, again."><span data-greeting-text>well, hello.</span><span class="cursor" data-greeting-cursor aria-hidden="true"></span></h1>
-  <TokyoStatus />
-
-  <div class="ascii-rule"></div>
+  <div class="row">
+    {/* the sky window: Tokyo's sky right now, painted by TokyoStatus's
+        script. Decorative: the status line says the same thing in words.
+        The box (and an empty dotted rim) is there before it paints, and
+        stays like that with JS off, so nothing moves. */}
+    <div class="note sky-note"><span class="sky-wrap" aria-hidden="true"><canvas class="sky" data-sky width="66" height="66"></canvas></span></div>
+    <div class="text hello">
+      <h1 class="greeting" data-greeting data-return="hello, again."><span data-greeting-text>well, hello.</span><span class="cursor" data-greeting-cursor aria-hidden="true"></span></h1>
+      <TokyoStatus />
+    </div>
+  </div>
 
   {latest ? (
-    <section>
-      <p class="meta">
-        latest log<span class="sep" aria-hidden="true">&middot;</span><time datetime={latest.created_at}>{dateFormatter.format(new Date(latest.created_at))}</time>
-      </p>
-      <div class="log-body" set:html={renderMarkdown(latest.body)} />
-      <p class="meta more-logs"><a class="home-link" href="/log/">more logs &rarr;</a></p>
-    </section>
+    <>
+      <Row class="latest">
+        <span slot="note">latest<span class="sep" aria-hidden="true">&middot;</span><time datetime={latest.created_at}>{dateFormatter.format(new Date(latest.created_at))}</time></span>
+        {latest.tags.length > 0 && <span slot="note">{latest.tags.map((t) => `#${t}`).join(' ')}</span>}
+        {latest.title && <h2><a class="title-link" href={`/log/${latest.slug}/`}>{latest.title}</a></h2>}
+        <div class="log-body" set:html={renderMarkdown(latest.body)} />
+        <p class="meta more-logs"><a class="meta-link" href="/log/">more logs &rarr;</a></p>
+      </Row>
+      {earlier.length > 0 && (
+        <Row>
+          <span slot="note">earlier</span>
+          <ul class="earlier meta">
+            {earlier.map((x) => (
+              <li><a class="meta-link" href={`/log/${x.slug}/`}>{x.title}</a> <time datetime={x.created_at}>{dateFormatter.format(new Date(x.created_at))}</time></li>
+            ))}
+          </ul>
+        </Row>
+      )}
+    </>
   ) : (
-    <p class="meta">nothing published yet. <a href="/log/">the log</a> will fill in once something is.</p>
+    <Row><p class="meta">nothing published yet. <a href="/log/">the log</a> will fill in once something is.</p></Row>
   )}
 
-  <div class="ascii-rule"></div>
+  <div class="orn" aria-hidden="true">~</div>
 
-  <p class="meta">this page doesn't want anything from you.</p>
-
-  {/* ↗ (+ U+FE0E so iOS keeps it as text) = leaves the site; → = stays on it */}
-  <p class="meta"><a class="home-link" href="https://lrod.dev">work stuff &#x2197;&#xFE0E;</a></p>
-
+  <Row>
+    <p class="meta">this page doesn't want anything from you.</p>
+    {/* ↗ (+ U+FE0E so iOS keeps it as text) = leaves the site; → = stays on it */}
+    <p class="meta"><a class="work-link" href="https://lrod.dev">work stuff <span class="out-arrow" aria-hidden="true">&#x2197;&#xFE0E;</span></a></p>
+  </Row>
 </Base>
 
 <style>
+  /* ---- the sky window ---- */
+  .sky-note {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    padding-top: 0;
+  }
+
+  .sky-wrap {
+    display: block;
+    width: 132px;
+    height: 132px;
+    margin: 0;
+    border-radius: 50%;
+    /* the empty window: a dotted rim, until (or unless) the sky paints */
+    background: radial-gradient(circle, transparent 64px, var(--rule) 64px 66px, transparent 66px);
+  }
+
+  .sky {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    visibility: hidden;
+  }
+
+  .sky:global(.is-painted) {
+    visibility: visible;
+  }
+
+  .hello {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 132px;
+  }
+
+  @media (max-width: 899px) {
+    .sky-note {
+      float: right;
+      margin: 0 0 0.5rem 1rem;
+    }
+
+    .sky-wrap {
+      width: 104px;
+      height: 104px;
+      background: radial-gradient(circle, transparent 50px, var(--rule) 50px 52px, transparent 52px);
+    }
+
+    .hello {
+      min-height: 104px;
+    }
+  }
+
   .greeting {
     white-space: pre-line;
-    font-size: var(--text-lg);
-    letter-spacing: normal;
-    margin-bottom: 0.5em;
+    font-style: italic;
+    font-weight: 400;
+    font-size: var(--text-greet);
+    margin-bottom: 0.25rem;
   }
 
   /* the greeting's cursor -- hidden until TokyoStatus's intro turns it
@@ -76,11 +154,11 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', {
      sits there blinking forever on an otherwise static page */
   .greeting .cursor {
     display: inline-block;
-    width: 0.5em;
-    height: 1em;
+    width: 0.45em;
+    height: 0.9em;
     background: var(--accent);
-    margin-left: 0.05em;
-    vertical-align: -0.15em;
+    margin-left: 0.08em;
+    vertical-align: -0.1em;
     visibility: hidden;
   }
 
@@ -93,28 +171,36 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', {
     50% { opacity: 0; }
   }
 
-  .sep {
-    margin-inline: 0.5em;
+  /* ---- latest log ---- */
+  /* space under the hello row: as a margin on the text it grows the whole
+     grid row, so the next row's margin note still lines up with its text */
+  .hello {
+    margin-bottom: 3rem;
   }
 
-  /* the two content links: accent from the start (accent = you can
-     click this), arrow after the text. Keeps the site's quiet
-     underline, which picks up the accent on hover like every link. */
-  .home-link {
-    color: var(--accent);
+  :global(.latest) h2 {
+    margin-bottom: 0.5rem;
   }
 
-  .home-link:hover,
-  .home-link:focus-visible {
-    text-decoration-color: currentColor;
+  .title-link {
+    text-decoration: none;
   }
 
-  .log-body :global(p:last-child) {
-    margin-bottom: 0.25em;
-  }
-
-  /* same breathing room above it as "work stuff" gets */
   .more-logs {
-    margin-top: 1em;
+    margin: 1.2rem 0 1.8rem;
+  }
+
+  .earlier {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .earlier li + li {
+    margin-top: 0.15rem;
+  }
+
+  .work-link {
+    color: var(--fg);
   }
 </style>

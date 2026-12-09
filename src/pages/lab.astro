@@ -3,6 +3,7 @@ import Base from '../layouts/Base.astro';
 import { supabase } from '../lib/supabase';
 import { renderMarkdown } from '../lib/markdown';
 import { labAnchors } from '../lib/lab-anchor';
+import Row from '../components/Row.astro';
 
 // Small experiments and toys (blueprint §5), published from /admin
 // like logs and now. Build-time, RLS-gated read: only published rows.
@@ -32,61 +33,43 @@ const anchors = labAnchors(experiments.map((x) => x.name));
 ---
 
 <Base title="lab — ~luis" description="Small experiments, toys and playful code.">
-  <h1>lab</h1>
-  <p class="meta">small experiments, useless tools, playful code.</p>
-
-  <div class="ascii-rule"></div>
-
-  {experiments.length === 0 && <p class="meta">nothing here yet.</p>}
+  <Row>
+    <h1>lab</h1>
+    <p class="subline">small experiments, useless tools, playful code.</p>
+    {experiments.length === 0 && <p class="meta">nothing here yet.</p>}
+  </Row>
 
   {experiments.map((x, i) => (
     <>
-      <article class="experiment" id={anchors[i]}>
-        {/* the name is the way to the experiment itself (it lives off-site):
-            ink like the rest of the heading, only the ↗︎ carries the accent */}
-        <h2><a href={x.url}>{x.name} <span class="out-arrow" aria-hidden="true">&#x2197;&#xFE0E;</span></a></h2>
-        {x.tagline && <p class="tagline">{x.tagline}</p>}
-        {x.story && <div class="story log-body" set:html={renderMarkdown(x.story)} />}
-        <p class="meta">
-          {x.source_url && <><a class="out" href={x.source_url}>source &#x2197;&#xFE0E;</a><span class="sep" aria-hidden="true">&middot;</span></>}
-          {x.made.slice(0, 7)}
-          <span class="sep" aria-hidden="true">&middot;</span><a class="anchor-link" href={`#${anchors[i]}`} aria-label={`link to ${x.name}`}>#</a>
-        </p>
-      </article>
-      {i < experiments.length - 1 && <div class="ascii-rule"></div>}
+      <Row>
+        <span slot="note">{x.made.slice(0, 7)}</span>
+        {x.source_url && <span slot="note"><a href={x.source_url}>source <span class="out-arrow" aria-hidden="true">&#x2197;&#xFE0E;</span></a></span>}
+        <span slot="note"><a class="anchor-link" href={`#${anchors[i]}`} aria-label={`link to ${x.name}`}>#</a></span>
+        <article class="experiment" id={anchors[i]}>
+          {/* the name is the way to the experiment itself (it lives off-site):
+              ink like the rest of the heading, only the ↗︎ is coloured */}
+          <h2><a class="title-link" href={x.url}>{x.name} <span class="out-arrow" aria-hidden="true">&#x2197;&#xFE0E;</span></a></h2>
+          {x.tagline && <p class="tagline">{x.tagline}</p>}
+          {x.story && <div class="story log-body" set:html={renderMarkdown(x.story)} />}
+        </article>
+      </Row>
+      {i < experiments.length - 1 && <div class="orn" aria-hidden="true">~</div>}
     </>
   ))}
 </Base>
 
 <style>
   .experiment {
-    margin-bottom: 1.5em;
-    /* below 600px the sticky header sits over the page: keep a jumped-to
-       entry's name clear of it */
-    scroll-margin-top: 5rem;
-  }
-  .out-arrow {
-    color: var(--accent);
-  }
-  .anchor-link {
-    color: var(--fg-dim);
+    /* a jumped-to entry lands with a little air above its name */
+    scroll-margin-top: 1.5rem;
   }
   .experiment h2 {
-    font-size: var(--text-lg);
-    margin-bottom: 0.15em;
+    margin-bottom: 0.3rem;
   }
-  .out {
-    color: var(--accent);
-  }
-  .out:hover,
-  .out:focus-visible {
-    text-decoration-color: currentColor;
-  }
-  .sep {
-    margin-inline: 0.5em;
+  .experiment .out-arrow {
+    font-size: 0.7em;
   }
   .tagline {
-    color: var(--fg-dim);
-    margin-top: 0;
+    font-style: italic;
   }
 </style>
