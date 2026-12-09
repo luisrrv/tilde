@@ -10,6 +10,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "verify:rls": "node scripts/verify-rls.mjs",
+    "og": "bash scripts/og/render.sh",
     "check": "astro check"
   },
   "dependencies": {
