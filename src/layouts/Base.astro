@@ -740,6 +740,10 @@ const randomPaths = await getRandomPaths();
     // mid-IME composition (Japanese input), Enter and arrows belong to the IME
     if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') {
+      // `exit` moves focus to the [ ~ ] button during this keydown; without
+      // preventDefault the same Enter press then "clicks" that button and
+      // reopens a fresh terminal.
+      e.preventDefault();
       const value = input.value;
       input.value = '';
       if (value.trim()) history.push(value.trim());
